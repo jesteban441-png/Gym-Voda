@@ -21,7 +21,7 @@ function access(){
   const read=()=>cp.spawnSync(exe,[...args,'read'],{encoding:'utf8',windowsHide:true,timeout:15000});
   let result=read();
   if((result.status===2&&process.stdin.isTTY)||process.argv.includes('--configure')){
-    requireOK(cp.spawnSync(exe,[...args,'configure'],{windowsHide:true}).status===0,'SETUP_CANCELLED');
+    requireOK(cp.spawnSync(exe,[...args,'configure'],{windowsHide:false}).status===0,'SETUP_CANCELLED');
     result=read();
   }
   requireOK(result.status===0,'SETUP_REQUIRED');
