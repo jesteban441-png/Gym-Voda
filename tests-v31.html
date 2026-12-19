@@ -8498,7 +8498,7 @@ Abrilo con un servidor estático local (<code>file://</code> bloquea el acceso a
       // startSession ya no repite el clamp a mano.
       var ini = (APP_SRC || "").indexOf("function startSession");
       assert(ini !== -1, "no se encontró startSession en el fuente");
-      var cuerpo = (APP_SRC || "").slice(ini, ini + 2500);
+      var cuerpo = (APP_SRC || "").slice(ini, (APP_SRC || "").indexOf("function renderSession", ini));
       assert(cuerpo.indexOf("sessionSetCount(ex)") !== -1, "startSession debería usar el helper");
       assert(cuerpo.indexOf("Math.min(12, parseInt(ex.series") === -1,
         "quedó una copia del clamp en startSession");

@@ -791,7 +791,7 @@
 <script src="./vendor/jspdf-2.5.1/jspdf.umd.min.js?h=98ccf17aa10c20bb1301762618fcc9b6ab3a4e7f26b6071d64d0b41154df3875" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk sha384-yHOtnsGdlMTUp9Ms8VHzgbg6kxjCkt9HlQw72Z3A21SnFoZBmDAFwpCP/SNcfWvz" crossorigin="anonymous"></script>
 <script src="./v48-persistence.js?v=49.1&h=6773488444d4c0e760d5014251155bd547528a0deed07c8687e5b669935744fe" integrity="sha384-EyfQQoeJBf96araKK8v8B09nVLfgNpg/YVgJXzi5eWMyPe+mjQoLtTyTvhI8srNU sha384-wf1FYh7YbrJV48NVf7sDXTZV2LBB995JKXBneuv/vWjfZpNmrrkHrqWD/++LSHG2" crossorigin="anonymous"></script>
 <script src="./v48-session.js?v=49.1&h=c0cb63a9013a2226e5ffc8438904d56b1bee5e25a4e6e0d6068225a8784f4449" integrity="sha384-kYUzQ1Y5eGSzhSa0lsy1G2OmmpwTObIIATaWsZD/v2t6GrpsG+wg/Eb+8KJfxDAA sha384-J9/l1N85JdbQej8i0OUdp7JRADIF4GEXaCviR/Awt5qIoD6G4LNprPJEKAcpPK1y" crossorigin="anonymous"></script>
-<script src="./v48-lifecycle.js?v=49.1&h=06eaaa5a989b3dbff6caea74f45452fa410ce78b02870ee834dad1b93df44732" integrity="sha384-G13PU3YMZjI9RB0XLqOuKm540s3pM9Ct+e5JazC7mNPfVYquH04Y0JOBZrj+mdxK sha384-tm9/oeOalAYGt3XmgwzN+L9j/s+UzO6FQ0WsFO3fCrQxrLmlzes4gzsqQQbhfHlY" crossorigin="anonymous"></script>
+<script src="./v48-lifecycle.js?v=49.1&h=2518b552ed1e98981179d97323940695be36e93f43fb250856a25fab53e87837" integrity="sha384-ABttMUtGg69dLm3DzaJN50yZ6HnEaPjbAo074YwQfB/88ysFxcCLOOw2IalyXR1t sha384-S0CZ/VjLr5pgEhvpwj8Q+XM182v0sPOdLbcMSTdNfitly+SPvqSUvyu0WrA4P4hG" crossorigin="anonymous"></script>
 <script src="./v48-reconcile.js?v=49.1&h=f1c7f62880851713f9ad8ca47ed4a3fe1ecc1f82153b42aa7365c4f2b6a55c82" integrity="sha384-VtceFs/X2r2e1oGzv2YkFTvJUA4UI/Nc9doDyXqz0YcTbODsKLQOUIwLe/a1kNy8 sha384-OOar9SdHQiRERtoL+W+l0X8OND/KlwyPMVmURlP5qTSF8ICmqX9VIeQIzwZB10HC" crossorigin="anonymous"></script>
 <script src="./v48-history.js?v=49.1&h=fc5551dd5533f6224c52310a56150c38f55e4f4054ea19f7a637e36aa98161ba" integrity="sha384-m3UM1l57S+opIizIAfNGdH+CE1ku1B8Dzqm8FV3tnwF+E4p/AMnHEiK6qFeDBDHP sha384-A75ukOxSS9C/5vensCkAuCBtw7aFoYQQbDs6/emRBqFm1dCB7w/F1HXZe5zmMSHm" crossorigin="anonymous"></script>
 <script>
@@ -3850,6 +3850,20 @@
     function rowToRegistro(r){
       return { id: r.id, exercise: canonicalExerciseName(r.exercise), peso: r.peso, date: r.date, series: r.series||"", reps: r.reps||"", nota: r.nota||"", createdAt: r.created_at||0, setNumber: (r.set_number==null? null : r.set_number), entrenoId:r.entreno_id||null, exerciseInstance:r.ejercicio_instancia||null };
     }
+    async function readSpecialHistoryWorkout(pid,id){
+      const {data,error}=await client().from("entrenos")
+        .select("id,profile_id,date,day_nombre,is_special,sesion_id,sets_completados")
+        .eq("profile_id",pid).eq("id",id).maybeSingle();
+      if(error) throw error;
+      return data;
+    }
+    async function readSpecialHistoryPlan(pid,id){
+      const {data,error}=await client().from("sesiones_planes")
+        .select("entreno_id,sesion_id,origen,formato_version,plan_inicial,plan_final,final_estado")
+        .eq("profile_id",pid).eq("entreno_id",id).maybeSingle();
+      if(error) throw error;
+      return data;
+    }
     async function listSessionRegistros(pid,entrenoId){
       const rows=[];
       for(let offset=0;;offset+=500){
@@ -4145,7 +4159,7 @@
       // de 5 argumentos de supabase/v48/12_omitidos_extras.sql (instalada en
       // staging) que permite empujar día+sets+referencias del borrador
       // nativo — hasta este bloque, nada en el cliente la llamaba.
-      if(!["v48_iniciar","v48_estado","v48_finalizar","v48_cancelar","v48_eliminar","v48_registro_guardar","v48_registro_eliminar","v48_marcar_dia","v48_historico_eliminar","v48_activar","v48_guardar_sesion"].includes(name)) throw new Error("RPC_NOT_ENABLED");
+      if(!["v514_capacidades","v48_iniciar","v48_estado","v48_finalizar","v48_cancelar","v48_eliminar","v48_registro_guardar","v48_registro_eliminar","v48_marcar_dia","v48_historico_eliminar","v48_activar","v48_guardar_sesion"].includes(name)) throw new Error("RPC_NOT_ENABLED");
       const {data,error}=await client().auth.getSession();
       if(error || !data.session || data.session.user.id!==owner) throw new Error("ACCOUNT_CHANGED");
       const response=await fetch(SUPABASE_URL+"/rest/v1/rpc/"+name,{method:"POST",
@@ -4153,7 +4167,7 @@
       const text=await response.text(),body=text?JSON.parse(text):null;
       return response.ok ? {data:body,status:response.status} : {error:body,status:response.status};
     }
-    return { historyCompat, historyStatus, nativeRpc, listSessionRegistros, onAuthStateChange, signUp, signIn, signOut, resetPassword, updatePassword, ensureProfile, updateProfile, getRutina, readRutina, saveRutina, addRegistro,
+    return { historyCompat, historyStatus, nativeRpc, listSessionRegistros, readSpecialHistoryWorkout, readSpecialHistoryPlan, onAuthStateChange, signUp, signIn, signOut, resetPassword, updatePassword, ensureProfile, updateProfile, getRutina, readRutina, saveRutina, addRegistro,
       // V34: expuestas para los tests de canonicalizacion (escritura y lectura).
       registroRowFor, rowToRegistro, updateRegistro, deleteRegistro, listRegistros, listRegistroExerciseNames, addEntreno, listEntrenos, deleteEntreno,
       // V40: peso corporal. rowToPesoCorporal y pesoCorporalRowFor se exponen
@@ -4184,7 +4198,8 @@
   }}, rutinaCache);
   const nativeAdapter=VodaFitLifecycle.createAdapter({capabilities:VodaFitPersistence.capabilities,rpc:(...args)=>Store.nativeRpc(...args)});
   const nativeLifecycle=VodaFitLifecycle.createController({cache:rutinaCache,adapter:nativeAdapter,
-    current:owner=>!!state.profile && state.profile.id===owner});
+    current:owner=>!!state.profile && state.profile.id===owner,identity:()=>authLoadGeneration,
+    validate:(day,slot)=>slot==="especial"?validateSpecialEditor({day},specialEditorContext()):[]});
   const nativeTerminalAdapter=VodaFitReconcile.createAdapter({capabilities:VodaFitPersistence.capabilities,rpc:(...args)=>Store.nativeRpc(...args)});
   const nativeReconciler=VodaFitReconcile.createController({cache:rutinaCache,adapter:nativeTerminalAdapter,
     current:owner=>!!state.profile && state.profile.id===owner,identity:()=>authLoadGeneration,canonical:canonicalExerciseName});
@@ -6871,93 +6886,151 @@
   // Un entrenamiento de UN solo día, fuera de la rutina semanal (no se guarda
   // en rutinaSlots, no toca Mi rutina ni Rutina automática). Reutiliza los
   // mismos pools/selección/series que la rutina automática:
-  // subgroupPools → pickForSubgroup → seriesForExercise → EXERCISES_COMPOUND
+  // subgroupPools → selectSpecialExercises → seriesForExercise → EXERCISES_COMPOUND
   // (orden compuesto primero). Para perfiles 50+ se sigue excluyendo
   // EXERCISES_RISKY_50PLUS, igual que en la rutina automática.
-  // Tope de 8 ejercicios (mismo tope duro que pidió Juan para cualquier día).
-  const SPECIAL_MAX_EXERCISES = 8;
-  // Cantidad total según cuántos grupos se eligieron: 1 grupo → 4, 2 → 6,
-  // 3 o más → 8. Se reparte parejo entre los grupos elegidos; con más de 8
-  // grupos elegidos no todos entran en una sola generación (se rota al azar).
+  // V51.4 bloque 1: sólo genera un plan; no crea ni persiste sesiones.
+  const SPECIAL_MAX_EXERCISES = 9;
+  function specialCountRange(n){
+    return n===0?[7,8]:n===1?[4,5]:n===2?[6,7]:n===3?[7,8]:n===4?[8,8]:[8,SPECIAL_MAX_EXERCISES];
+  }
   function specialTargetCount(nGroups){
-    return Math.min(SPECIAL_MAX_EXERCISES, Math.max(4, nGroups*3));
+    const [lo,hi]=specialCountRange(nGroups);
+    return randInt(lo,hi);
   }
-  // Full Body: las dos variantes originales, tal cual se definieron (8
-  // ejercicios cada una). "piernas" y "brazos" son grupos compuestos que se
-  // expanden al generar (ver expandFullBodyParts) — no se agregan ejercicios
-  // de más por existir ahora 10 subgrupos. Estructura en tabla para poder
-  // sumar variantes nuevas más adelante sin tocar la lógica.
   const FULL_BODY_VARIANTS = {
-    A: { label:"Full Body A", desc:"2 pecho · 2 espalda · 2 piernas · 1 brazos · 1 hombros",
-         parts:[["pecho",2],["espalda",2],["piernas",2],["brazos",1],["hombros",1]] },
-    B: { label:"Full Body B", desc:"3 piernas · 2 brazos · 2 espalda · 1 hombros",
-         parts:[["piernas",3],["brazos",2],["espalda",2],["hombros",1]] },
+    A:{label:"Full Body A",desc:"Torso y bíceps · 7–8 ejercicios",extra:["pecho","espalda"]},
+    B:{label:"Full Body B",desc:"Piernas y tríceps · 7–8 ejercicios",extra:LEG_SUBGROUPS10},
   };
-  // "piernas" N → N subgrupos de pierna DISTINTOS (elegidos al azar entre
-  // cuádriceps/glúteos/isquiosurales/gemelos), 1 ejercicio de cada uno =
-  // selección equilibrada sin repetir sub-foco. "brazos" N → alterna
-  // bíceps/tríceps (1 → uno de los dos al azar; 2 → uno de cada uno).
-  function expandFullBodyParts(parts){
-    const out = [];
-    parts.forEach(([g,n])=>{
-      if(g==="piernas"){
-        shuffleArr(LEG_SUBGROUPS10).slice(0,n).forEach(sg=> out.push([sg,1]));
-        // si algún día se pidiera más de 4 piernas, el resto va a cuádriceps
-        for(let i=4;i<n;i++) out.push(["cuadriceps",1]);
-      } else if(g==="brazos"){
-        const order = shuffleArr(["biceps","triceps"]);
-        for(let i=0;i<n;i++) out.push([order[i%2],1]);
-      } else out.push([g,n]);
-    });
-    // juntar repetidos (ej. dos veces "cuadriceps")
-    const merged = {};
-    const keys = [];
-    out.forEach(([g,n])=>{ if(!(g in merged)){ merged[g]=0; keys.push(g); } merged[g]+=n; });
-    return keys.map(g=>[g, merged[g]]);
+  function specialShuffle(items, random){
+    const out=items.slice();
+    for(let i=out.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}
+    return out;
   }
-  // Reparto parejo de "total" entre los grupos elegidos, respetando cuántos
-  // ejercicios DISTINTOS tiene cada pool (nunca pide más de los que hay, así
-  // no se repiten ejercicios mientras existan alternativas).
-  function distributeSpecialCount(groups, total, pools){
-    const cap = {}; groups.forEach(g=> cap[g] = (pools[g]||[]).length);
-    const counts = {}; groups.forEach(g=> counts[g]=0);
-    const order = shuffleArr(groups);
-    let left = total, progressed = true;
-    while(left>0 && progressed){
-      progressed = false;
-      for(const g of order){
-        if(left<=0) break;
-        if(counts[g] < cap[g]){ counts[g]++; left--; progressed = true; }
-      }
+  // Selección compartida exclusivamente por el generador/editor especial.
+  function pickSpecialCandidate(candidates,{usedPatterns,habituales,need,remaining,edad,
+    random=Math.random,pattern=exercisePattern,weight=v31Weight}){
+    if(!candidates.length) return null;
+    const fresh=candidates.filter(n=>!usedPatterns.has(pattern(n)));
+    let choices=fresh.length?fresh:candidates;
+    const preferHabitual=need>0 && (need>=remaining || need/remaining>=0.5);
+    const preferred=choices.filter(n=>habituales.has(n)===preferHabitual);
+    if(preferred.length) choices=preferred;
+    const weights=choices.map(n=>weight(n,{edad,usedPatterns}));
+    let draw=random()*weights.reduce((a,b)=>a+b,0);
+    for(let i=0;i<choices.length;i++){draw-=weights[i];if(draw<=0)return choices[i];}
+    return choices[choices.length-1];
+  }
+  // Puro: entradas y callbacks. No modifica pools, cuotas ni habituales.
+  function selectSpecialExercises({pools,habituales,quotas,total,edad,random=Math.random,
+    canonical=canonicalExerciseName,pattern=exercisePattern,weight=v31Weight}){
+    const groups=Object.keys(quotas), clean={}, counts={};
+    const familiar=new Set(Array.from(habituales,canonical));
+    groups.forEach(g=>{clean[g]=Array.from(new Set((pools[g]||[]).map(canonical).filter(Boolean)));counts[g]=0;});
+    const used=new Set(),usedPatterns=new Set(),names=[],warnings=[];
+    const targetHabitual=Math.round(total*0.6);
+    let habitualCount=0,repeated=false;
+    const available=g=>clean[g].filter(n=>!used.has(n));
+    while(names.length<total){
+      let eligible=groups.filter(g=>available(g).length);
+      if(!eligible.length) break;
+      const owed=eligible.filter(g=>counts[g]<quotas[g]);
+      if(owed.length) eligible=owed;
+      // Cobertura primero; atender los pools más escasos. Empates sin sesgo fijo.
+      eligible=specialShuffle(eligible,random).sort((a,b)=>
+        (counts[a]===0?0:1)-(counts[b]===0?0:1) ||
+        (owed.length?available(a).length-available(b).length:counts[a]-counts[b]));
+      const g=eligible[0], candidates=available(g);
+      const chosen=pickSpecialCandidate(candidates,{usedPatterns,habituales:familiar,need:targetHabitual-habitualCount,remaining:total-names.length,edad,random,pattern,weight});
+      if(usedPatterns.has(pattern(chosen))) repeated=true;
+      used.add(chosen);usedPatterns.add(pattern(chosen));names.push(chosen);counts[g]++;
+      if(familiar.has(chosen)) habitualCount++;
     }
-    return groups.map(g=>[g, counts[g]]).filter(([,n])=>n>0);
+    const omittedGroups=groups.filter(g=>quotas[g]>0 && counts[g]===0);
+    if(omittedGroups.length) warnings.push({code:"UNCOVERED_GROUPS",groups:omittedGroups});
+    if(names.length<total) warnings.push({code:"INSUFFICIENT_CANDIDATES"});
+    if(groups.some(g=>counts[g]!==quotas[g])) warnings.push({code:"ADJUSTED_DISTRIBUTION"});
+    if(!familiar.size) warnings.push({code:"EMPTY_ACTIVE_ROUTINE"});
+    if(repeated) warnings.push({code:"LIMITED_PATTERNS"});
+    return {names,generationInfo:{targetCount:total,actualCount:names.length,targetHabitual,
+      habitualCount,differentCount:names.length-habitualCount,requestedDistribution:{...quotas},
+      actualDistribution:counts,warnings}};
+  }
+  function distributeSpecialCount(groups,total,pools,random=Math.random){
+    const counts=Object.fromEntries(groups.map(g=>[g,0]));
+    const order=specialShuffle(groups,random);
+    let left=total;
+    while(left>0){
+      let progressed=false;
+      for(const g of order){
+        if(!left) break;
+        if(counts[g]<(pools[g]||[]).length){counts[g]++;left--;progressed=true;}
+      }
+      if(!progressed) break;
+    }
+    return counts;
   }
   function generateSpecialDay(groups, fullBodyKey){
-    const edad = state.profile ? state.profile.edad : null;
-    const riskyExclude = (edad!=null && edad>=50) ? EXERCISES_RISKY_50PLUS : null;
-    const pools = subgroupPools(riskyExclude);
-    let dist, nombre, templateOrder;
-    if(groups && groups.length){
-      const sel = SPECIAL_SUBGROUPS.filter(g=> groups.indexOf(g)!==-1);
-      dist = distributeSpecialCount(sel, specialTargetCount(sel.length), pools);
-      templateOrder = sel;
-      nombre = "Día Especial — " + sel.map(g=>SPECIAL_SUBGROUP_LABELS[g]).join(" · ");
-    } else {
-      const v = FULL_BODY_VARIANTS[fullBodyKey] || FULL_BODY_VARIANTS.A;
-      dist = expandFullBodyParts(v.parts);
-      templateOrder = dist.map(([g])=>g);
-      nombre = "Día Especial — " + v.label;
+    const edad=state.profile?state.profile.edad:null;
+    const riskyExclude=edad!=null && edad>=50?EXERCISES_RISKY_50PLUS:null;
+    const source=subgroupPools(riskyExclude),pools={};
+    SPECIAL_SUBGROUPS.forEach(g=>{pools[g]=Array.from(new Set((source[g]||[])
+      .map(canonicalExerciseName).filter(n=>n && !(riskyExclude && riskyExclude.has(n)))));});
+    const validInput=groups==null || Array.isArray(groups);
+    const input=Array.isArray(groups)?groups:[];
+    const sel=SPECIAL_SUBGROUPS.filter(g=>input.includes(g));
+    const invalid=!validInput || input.some(g=>!SPECIAL_SUBGROUPS.includes(g));
+    const fullBody=validInput && input.length===0;
+    const key=fullBodyKey==="B"?"B":"A";
+    const pair=sel.length===2 && sel.includes("pecho") && sel.includes("biceps");
+    const total=pair?7:specialTargetCount(sel.length);
+    let quotas={},templateOrder=sel.slice();
+    if(fullBody){
+      // A: dos subgrupos de pierna. B: tres, cuando hay ocho plazas.
+      const legs=specialShuffle(LEG_SUBGROUPS10,Math.random).sort((a,b)=>Number(!!pools[b].length)-Number(!!pools[a].length));
+      const arms=(key==="B"?["triceps","biceps"]:["biceps","triceps"]).sort((a,b)=>Number(!!pools[b].length)-Number(!!pools[a].length));
+      quotas={pecho:1,espalda:1,hombros:1,[arms[0]]:1,[legs[0]]:1,[legs[1]]:1,core:1};
+      [...LEG_SUBGROUPS10,"biceps","triceps"].forEach(g=>{if(!(g in quotas))quotas[g]=0;});
+      if(total===8){
+        const extras=key==="B"?[...legs.slice(2),...legs.slice(0,2)]:specialShuffle(FULL_BODY_VARIANTS.A.extra,Math.random);
+        const extra=extras.find(g=>pools[g].length>(quotas[g]||0));
+        if(extra) quotas[extra]=(quotas[extra]||0)+1;
+      }
+      // Si falta un subgrupo de pierna, preservar primero el bloque piernas.
+      for(const g of legs){
+        if(quotas[g]>pools[g].length){
+          const missing=quotas[g]-pools[g].length;
+          const replacement=legs.find(k=>pools[k].length>quotas[k]);
+          if(replacement){quotas[g]-=missing;quotas[replacement]+=missing;}
+        }
+      }
+      templateOrder=Object.keys(quotas);
+    } else if(sel.length){
+      quotas=pair?{pecho:4,biceps:3}:distributeSpecialCount(sel,total,pools);
     }
-    const avoid = new Set();
-    const names = [];
-    dist.forEach(([sg,count])=>{
-      const picked = pickForSubgroup(sg, count, avoid, { riskyExclude });
-      picked.forEach(n=>{ if(names.indexOf(n)===-1) names.push(n); });
-    });
-    const exercises = names.map(n=>({ id:uid(), nombre:n, series:String(seriesForExercise(n,edad)), reps:"10", notas:"", imagenUrl:"" }));
-    const day = { id:uid(), nombre, exercises, isSpecial:true, specialGroups:(groups&&groups.length)?groups.slice():[], fullBody:(groups&&groups.length)?null:(fullBodyKey||"A") };
-    reorderDayExercisesByGroup(day, templateOrder, exerciseSubgroup10);
+    const rutina=state.rutinaSlots[state.activeSlot];
+    const habituales=new Set(((rutina && rutina.days)||[]).flatMap(d=>(d.exercises||[])
+      .map(ex=>canonicalExerciseName(ex.nombre)).filter(Boolean)));
+    const result=selectSpecialExercises({pools,habituales,quotas,total,edad});
+    if(invalid) result.generationInfo.warnings.unshift({code:"INVALID_GROUPS"});
+    const outside=sel.filter(g=>!result.generationInfo.actualDistribution[g]);
+    if(outside.length){
+      result.generationInfo.warnings=result.generationInfo.warnings.filter(w=>w.code!=="UNCOVERED_GROUPS");
+      result.generationInfo.warnings.push({code:"UNCOVERED_GROUPS",groups:outside});
+    }
+    const nombre="Día Especial — "+(fullBody?FULL_BODY_VARIANTS[key].label:sel.map(g=>SPECIAL_SUBGROUP_LABELS[g]).join(" · "));
+    const exercises=result.names.map(n=>({id:uid(),nombre:n,series:String(seriesForExercise(n,edad)),reps:"10",notas:"",imagenUrl:""}));
+    const day={id:uid(),nombre,exercises,isSpecial:true,specialGroups:sel,fullBody:fullBody?key:null,generationInfo:result.generationInfo};
+    reorderDayExercisesByGroup(day,templateOrder,exerciseSubgroup10);
     return day;
+  }
+  function specialGenerationInfoHtml(info,warningsOnly=false){
+    if(!info) return "";
+    const messages={INVALID_GROUPS:"Se ignoraron grupos inválidos.",EMPTY_ACTIVE_ROUTINE:"La rutina activa no tiene ejercicios habituales.",
+      INSUFFICIENT_CANDIDATES:`Hay ${info.actualCount} ejercicios elegibles para un objetivo de ${info.targetCount}.`,
+      ADJUSTED_DISTRIBUTION:"Se ajustó el reparto muscular a los candidatos disponibles.",LIMITED_PATTERNS:"Variedad limitada: se repiten patrones de movimiento."};
+    return (warningsOnly?"":`<p class="helptext">${info.actualCount} ejercicios · ${info.habitualCount} habituales / ${info.differentCount} diferentes. Proporción orientativa.</p>`)+
+      info.warnings.map(w=>`<p class="helptext">${esc(w.code==="UNCOVERED_GROUPS"?"Sin cubrir: "+w.groups.map(g=>SPECIAL_SUBGROUP_LABELS[g]).join(", "):messages[w.code]||"")}</p>`).join("");
   }
 
   /* ================= V31: RUTINA AUTOMÁTICA ENFOCADA ==================
@@ -7366,86 +7439,291 @@
     draw();
   }
 
-  function openSpecialDayModal(){
-    if(state.session){
-      // No se pisa un entrenamiento en curso (normal o especial).
-      const m = openModal(`
-        <h3>Día Especial</h3>
-        <p class="helptext" style="font-size:14px; color:var(--text)">Ya tenés un entrenamiento en curso (${esc(state.session.dayNombre||"")}). Finalizalo o cancelalo antes de empezar un Día Especial.</p>
-        <div class="modal-actions"><button class="btn btn-primary btn-block" data-act="ok">Entendido</button></div>
-      `);
-      m.querySelector('[data-act="ok"]').onclick = closeModal;
-      return;
+  // V51.4 bloque 2: preparación efímera. Sin acceso a almacenamiento ni sesiones.
+  function specialEditorContext(){
+    const edad=state.profile?.edad??null;
+    const allowed=new Set(activeExercises().map(canonicalExerciseName).filter(n=>
+      !(edad!=null && edad>=50 && EXERCISES_RISKY_50PLUS.has(n))));
+    const routine=state.rutinaSlots[state.activeSlot];
+    const habituales=new Set((routine?.days||[]).flatMap(d=>(d.exercises||[]).map(e=>canonicalExerciseName(e.nombre))));
+    return {edad,allowed,habituales,canonical:canonicalExerciseName,group:exerciseSubgroup10,
+      pattern:exercisePattern,weight:v31Weight,series:seriesForExercise,id:uid,random:Math.random};
+  }
+  function createSpecialEditor(day){
+    const copy=deepClone(day);
+    return {day:copy,metaById:Object.fromEntries(copy.exercises.map(e=>[e.id,
+      {origin:"automatic",manuallyEdited:false,locked:false,regenerationAllowed:true}])),
+      excludedNames:[],dirty:false,revision:0,warnings:[]};
+  }
+  function specialEditorDay(editor){
+    const d=editor.day;
+    // Lista explícita: ningún metadato del editor ni diagnóstico viejo viaja al inicio.
+    return {id:d.id,nombre:d.nombre,isSpecial:true,specialGroups:(d.specialGroups||[]).slice(),fullBody:d.fullBody??null,
+      exercises:d.exercises.map(e=>({id:e.id,nombre:e.nombre,series:e.series,reps:e.reps,notas:e.notas||"",imagenUrl:e.imagenUrl||"",
+        ...(typeof e.omitido==="boolean"?{omitido:e.omitido}:{}),...(typeof e.extra==="boolean"?{extra:e.extra}:{})}))};
+  }
+  function validateSpecialEditor(editor,ctx,{allowEmpty=false}={}){
+    const errors=[],d=editor?.day,ids=new Set(),names=new Set();
+    if(!d || typeof d.id!=="string" || !d.id || typeof d.nombre!=="string" || !Array.isArray(d.exercises))
+      return ["La propuesta no es válida."];
+    if(!allowEmpty && !d.exercises.length)errors.push("Agregá al menos un ejercicio.");
+    for(const e of d.exercises){
+      if(!e || typeof e.id!=="string" || !e.id || ids.has(e.id)){errors.push("Hay identificadores de ejercicio inválidos o repetidos.");continue;}
+      ids.add(e.id);
+      const name=typeof e.nombre==="string"?ctx.canonical(e.nombre):"";
+      if(!ctx.allowed.has(name))errors.push("Reemplazá el ejercicio ausente del catálogo o no permitido para el perfil actual: "+(name||"sin nombre"));
+      if(names.has(name))errors.push("Ejercicio repetido: "+name);
+      names.add(name);
+      if(!/^(?:[1-9]|1[0-2])$/.test(String(e.series)))errors.push("Las series deben ser enteras entre 1 y 12.");
+      // El formulario existente admite texto de hasta 12 caracteres (p. ej. 8-12).
+      if(typeof e.reps!=="string" || !e.reps.trim() || e.reps.length>12 || /[\r\n\x00-\x1f]/.test(e.reps))
+        errors.push("Indicá repeticiones de hasta 12 caracteres, en una sola línea.");
     }
-    let groups = [];
-    let fullBody = "A";
-    let plan = null;
-    const modalEl = openModal("", null);
+    // plan() limita el JSONB a 1 MiB. Formato espaciado conservador para no subestimar.
+    if(!errors.length && new TextEncoder().encode(JSON.stringify(specialEditorDay(editor),null,1)).length>1048576)
+      errors.push("La propuesta supera el tamaño admitido. Quitá ejercicios o acortá notas.");
+    return Array.from(new Set(errors));
+  }
+  function editSpecialPlan(editor,action,ctx){
+    const next=deepClone(editor),items=next.day.exercises;
+    const index=items.findIndex(e=>e.id===action.id),old=items[index];
+    const fail=message=>({ok:false,errors:[message]});
+    if(action.type!=="add" && !old)return fail("El ejercicio ya no está en la propuesta.");
+    if(action.type==="remove"){
+      next.excludedNames=Array.from(new Set([...next.excludedNames,ctx.canonical(old.nombre)]));
+      items.splice(index,1);delete next.metaById[old.id];
+    }else if(action.type==="move"){
+      const target=index+action.direction;
+      if(![-1,1].includes(action.direction) || target<0 || target>=items.length)return fail("No se puede mover más en esa dirección.");
+      [items[index],items[target]]=[items[target],items[index]];
+      Object.assign(next.metaById[old.id],{locked:true,regenerationAllowed:false,manuallyEdited:true});
+    }else if(action.type==="omit"){
+      old.omitido=!old.omitido;
+    }else if(action.type==="lock"){
+      Object.assign(next.metaById[old.id],{locked:!!action.locked,regenerationAllowed:!action.locked});
+    }else if(action.type==="add" || action.type==="save"){
+      const name=ctx.canonical(String(action.nombre||"").trim()),replaced=old && ctx.canonical(old.nombre)!==name;
+      const id=!old || replaced?ctx.id():old.id;
+      if((!old || replaced) && items.some(e=>e.id===id))return fail("No se pudo crear un identificador único. Reintentá.");
+      const ex={...(old||{notas:"",imagenUrl:""}),id,nombre:name,series:String(action.series).trim(),reps:String(action.reps||"").trim(),notas:action.notas==null?(old?.notas||""):String(action.notas)};
+      if(replaced){ex.imagenUrl="";next.excludedNames.push(ctx.canonical(old.nombre));delete next.metaById[old.id];}
+      // Una adición explícita puede recuperar un nombre antes excluido.
+      next.excludedNames=Array.from(new Set(next.excludedNames.filter(n=>n!==name)));
+      const itemErrors=validateSpecialEditor({day:{...next.day,exercises:[ex]}},ctx);
+      if(itemErrors.length)return {ok:false,errors:itemErrors};
+      if(items.some(e=>e.id!==old?.id && ctx.canonical(e.nombre)===name))return fail("Ese ejercicio ya está en la propuesta.");
+      if(items.some(e=>e.id!==old?.id && e.id===id))return fail("No se pudo crear un identificador único. Reintentá.");
+      if(old)items[index]=ex;else items.push(ex);
+      next.metaById[id]={origin:old && !replaced?editor.metaById[old.id].origin:"manual",manuallyEdited:true,locked:true,regenerationAllowed:false};
+    }else return fail("Operación desconocida.");
+    const errors=validateSpecialEditor(next,ctx,{allowEmpty:true});
+    // Quitar y desbloquear también deben permitir reparar un plan invalidado por cambio de perfil.
+    if(errors.some(e=>e.includes("tamaño admitido")))return {ok:false,errors};
+    next.dirty=true;next.revision++;next.warnings=[];
+    return {ok:true,editor:next};
+  }
+  function regenerateSpecialPlan(editor,ctx){
+    const errors=validateSpecialEditor(editor,ctx);
+    if(errors.length)return {ok:false,errors};
+    const eligible=editor.day.exercises.filter(e=>!editor.metaById[e.id]?.locked && editor.metaById[e.id]?.regenerationAllowed);
+    if(!eligible.length)return {ok:true,editor,unchanged:true,warnings:["Todos los ejercicios están protegidos. No se cambió la propuesta."]};
+    const next=deepClone(editor),reserved=new Set([...editor.excludedNames,...editor.day.exercises.map(e=>ctx.canonical(e.nombre))]);
+    const warnings=[];let changed=0;
+    for(let i=0;i<next.day.exercises.length;i++){
+      const old=next.day.exercises[i],meta=next.metaById[old.id];
+      if(meta.locked || !meta.regenerationAllowed)continue;
+      const group=ctx.group(old.nombre);
+      const candidates=group?Array.from(ctx.allowed).filter(n=>ctx.group(n)===group && !reserved.has(n)):[];
+      const others=next.day.exercises.filter((_,j)=>j!==i);
+      const patterns=new Set(others.map(e=>ctx.pattern(e.nombre)));
+      const habitualCount=others.filter(e=>ctx.habituales.has(ctx.canonical(e.nombre))).length;
+      const name=pickSpecialCandidate(candidates,{usedPatterns:patterns,habituales:ctx.habituales,
+        need:Math.round(next.day.exercises.length*0.6)-habitualCount,remaining:1,edad:ctx.edad,
+        random:ctx.random,pattern:ctx.pattern,weight:ctx.weight});
+      if(!name){warnings.push("Sin alternativa válida para "+old.nombre+"; se conservó.");continue;}
+      const id=ctx.id();
+      if(editor.day.exercises.some(e=>e.id===id) || next.day.exercises.some(e=>e.id===id))
+        return {ok:false,errors:["No se pudo crear un identificador único. La propuesta se conservó."]};
+      reserved.add(name);
+      next.day.exercises[i]={id,nombre:name,series:String(ctx.series(name,ctx.edad)),reps:"10",notas:"",imagenUrl:""};
+      delete next.metaById[old.id];next.metaById[id]={origin:"automatic",manuallyEdited:false,locked:false,regenerationAllowed:true};changed++;
+    }
+    const finalErrors=validateSpecialEditor(next,ctx);
+    if(finalErrors.length)return {ok:false,errors:finalErrors};
+    if(changed){next.revision++;next.dirty=true;}
+    next.warnings=warnings;
+    return {ok:true,editor:next,unchanged:!changed,warnings};
+  }
 
-    function bodyHtml(){
-      const chips = SPECIAL_SUBGROUPS.map(g=>`<button class="btn btn-sm ${groups.indexOf(g)!==-1?'btn-primary':'btn-ghost'}" data-sgroup="${g}">${SPECIAL_SUBGROUP_LABELS[g]}</button>`).join("");
-      const fbBtns = Object.keys(FULL_BODY_VARIANTS).map(k=>`<button class="btn btn-sm ${k===fullBody?'btn-primary':'btn-ghost'}" data-fb="${k}" style="flex:1; flex-direction:column; gap:2px; height:auto; padding:8px 6px"><b>${FULL_BODY_VARIANTS[k].label}</b><span style="font-size:11px; font-weight:500; opacity:.85">${FULL_BODY_VARIANTS[k].desc}</span></button>`).join("");
-      const fbBlock = groups.length===0 ? `
-        <div class="field">
-          <label>No elegiste grupos — Full Body</label>
-          <div class="row" style="gap:8px">${fbBtns}</div>
-        </div>` : `
-        <p class="helptext">${groups.length} grupo${groups.length===1?"":"s"} elegido${groups.length===1?"":"s"} · ${specialTargetCount(groups.length)} ejercicios como máximo${groups.length>SPECIAL_MAX_EXERCISES?" (con más de 8 grupos no entran todos: se rota al azar en cada generación)":""}.</p>`;
-      const previewHtml = plan ? `
-        <div class="card" style="padding:10px">
-          <b style="font-size:14px">${esc(plan.nombre)}</b>
-          ${plan.exercises.length ? `<div class="stack" style="gap:4px; margin-top:6px">${plan.exercises.map(e=>`
-            <div class="row between" style="font-size:13.5px"><span>${esc(e.nombre)}</span><span class="helptext num">${esc(e.series)}×${esc(e.reps)}</span></div>`).join("")}</div>`
-            : `<div class="helptext" style="margin-top:4px">No hay ejercicios disponibles para esa selección.</div>`}
-        </div>` : "";
-      return `
-        <h3>Día Especial</h3>
-        <p class="helptext">Un entrenamiento extra de un solo día, aparte de tu rutina semanal. Queda en tu historial y calendario, y suma a tu objetivo semanal y a tu racha. Tu rutina no se modifica.</p>
-        <div class="field">
-          <label>Grupos a priorizar (opcional)</label>
-          <div class="special-grid">${chips}</div>
-        </div>
-        ${fbBlock}
-        ${previewHtml}
-        <div class="modal-actions">
-          ${plan ? `
-            <button class="btn btn-ghost" data-act="regen">${icon("shuffle")} Generar otro</button>
-            <button class="btn btn-primary" data-act="start" ${plan.exercises.length?"":"disabled"}>${icon("play")} Comenzar</button>
-          ` : `
-            <button class="btn btn-ghost" data-act="cancel">Cancelar</button>
-            <button class="btn btn-primary" data-act="gen">Generar Día Especial</button>
-          `}
-        </div>
-      `;
+  // Bloque 5: copiar sólo prescripción; ninguna referencia ni registro realizado.
+  function repeatSpecialEditor(plan){
+    const day={id:crypto.randomUUID(),nombre:plan.nombre,isSpecial:true,
+      specialGroups:(plan.specialGroups||[]).slice(),fullBody:plan.fullBody??null,
+      exercises:plan.exercises.map(e=>({id:crypto.randomUUID(),nombre:e.nombre,
+        series:e.series,reps:e.reps,notas:e.notas,omitido:e.omitido,extra:e.extra,imagenUrl:""}))};
+    const editor=createSpecialEditor(day);
+    Object.values(editor.metaById).forEach(m=>Object.assign(m,{origin:"history",locked:true,regenerationAllowed:false}));
+    return editor;
+  }
+  function openSpecialDayModal(repeatedEditor=null){
+    const owner=state.profile?.id,epoch=authLoadGeneration;
+    const blocked=()=>!owner || state.profile?.id!==owner || authLoadGeneration!==epoch ||
+      !!(state.session || state.unresolvedSession || state.rutinaRaw?.__v48TerminalRequest ||
+      nativeTerminalRefresh || state.persistence?.conflict);
+    if(blocked()){showToast("Resolvé el entrenamiento u operación pendiente antes de preparar otro.");return;}
+    let groups=repeatedEditor?.day.specialGroups.slice()||[],fullBody=repeatedEditor?.day.fullBody??"A",editor=repeatedEditor?deepClone(repeatedEditor):null,form=null,confirmation=null,busy=false,messages=[],listScroll=0,startPending=null,checking=true;
+    const modalEl=openModal("",null),back=modalEl.parentElement;
+    const finishClose=()=>{document.removeEventListener("keydown",escape,true);back.remove();document.removeEventListener("keydown",escHandler);};
+    const ask=(text,action)=>{confirmation={text,action};draw();};
+    const exit=()=>{if(busy)return;if(startPending || checking){finishClose();return;}if(editor?.dirty || form)ask("¿Descartar los cambios de esta preparación?",finishClose);else finishClose();};
+    const escape=e=>{if(!back.isConnected){document.removeEventListener("keydown",escape,true);return;}if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(confirmation){confirmation=null;draw();}else exit();}};
+    document.addEventListener("keydown",escape,true);
+    back.addEventListener("click",e=>{if(e.target===back){e.preventDefault();e.stopImmediatePropagation();exit();}},true);
+    function changeSelection(nextGroups,nextFullBody){
+      const apply=()=>{groups=nextGroups;fullBody=nextFullBody;editor=null;form=null;messages=[];draw();};
+      if(editor || form)ask("¿Descartar esta propuesta y cambiar la selección muscular?",apply);else apply();
+    }
+    function apply(result){
+      if(result.ok){editor=result.editor;messages=result.warnings||[];}else messages=result.errors;
+      draw();
+    }
+    function openForm(id){
+      listScroll=modalEl.scrollTop;
+      const ex=editor.day.exercises.find(e=>e.id===id);
+      form={id:id||null,nombre:ex?.nombre||"",series:ex?.series||"3",reps:ex?.reps||"10",notas:ex?.notas||""};messages=[];draw();
+      modalEl.scrollTop=0;modalEl.querySelector('[data-field="nombre"]').focus();
+    }
+    async function completeStart(result,day){
+      if(state.profile?.id!==owner || authLoadGeneration!==epoch){
+        startPending={outcome:"conflict",day,code:"ACCOUNT_CHANGED"};messages=["Cambió la cuenta. Cerrá esta preparación."];return;
+      }
+      if(result?.ok && ["confirmed","recovered"].includes(result.outcome)){finishClose();return;}
+      if(result?.pending || result?.outcome==="conflict"){
+        startPending={...result,day:deepClone(result.request?.specialDay||result.day||day)};
+        messages=[result.outcome==="legacy_pending"?"El entrenamiento sigue en memoria. Su guardado no está confirmado.":
+          "El inicio requiere recuperación. No se puede cambiar la propuesta ni iniciar otra para reemplazarlo."];
+      }else if(["V48_NOT_READY","V514_NOT_READY","V514_CAPABILITY_ERROR"].includes(result?.code)){
+        messages=[result.code==="V514_CAPABILITY_ERROR"?"No pudimos comprobar el contrato V51.4. Conservamos la preparación completa; podés reintentar.":
+          "Día especial requiere V48 y el contrato V51.4 disponible. Conservamos la preparación completa; podés reintentar."];
+      }else messages=result?.errors||["No se confirmó el inicio. Conservamos la preparación; resolvé cualquier solicitud pendiente antes de reintentar."];
     }
     function draw(){
-      modalEl.innerHTML = bodyHtml();
-      modalEl.querySelectorAll("[data-sgroup]").forEach(b=>{
-        b.onclick = ()=>{
-          const g = b.dataset.sgroup;
-          const i = groups.indexOf(g);
-          if(i===-1) groups.push(g); else groups.splice(i,1);
-          plan = null; draw();
-        };
-      });
-      modalEl.querySelectorAll("[data-fb]").forEach(b=>{
-        b.onclick = ()=>{ fullBody = b.dataset.fb; plan = null; draw(); };
-      });
-      const cancelBtn = modalEl.querySelector('[data-act="cancel"]');
-      if(cancelBtn) cancelBtn.onclick = closeModal;
-      const genBtn = modalEl.querySelector('[data-act="gen"]');
-      if(genBtn) genBtn.onclick = ()=>{ plan = generateSpecialDay(groups, fullBody); draw(); };
-      const regenBtn = modalEl.querySelector('[data-act="regen"]');
-      if(regenBtn) regenBtn.onclick = ()=>{ plan = generateSpecialDay(groups, fullBody); draw(); };
-      const startBtn = modalEl.querySelector('[data-act="start"]');
-      if(startBtn) startBtn.onclick = ()=>{
-        if(!plan || !plan.exercises.length) return;
-        closeModal();
-        startSession(plan, { special:true });
-        window.scrollTo(0,0); // arrancar arriba, donde está el aviso "Día Especial"
+      if(!back.isConnected)return;
+      if(checking){modalEl.innerHTML='<h3>Día Especial</h3><p class="helptext">Comprobando solicitudes pendientes…</p>';return;}
+      if(startPending){
+        const frozen=startPending.request?.specialDay||startPending.day;
+        const sameOwner=state.profile?.id===owner && authLoadGeneration===epoch;
+        modalEl.innerHTML=`<h3>${startPending.outcome==="legacy_pending"?"Guardado pendiente":"Inicio pendiente"}</h3>
+          <p class="helptext">${esc(messages.join(" ")||"Se conserva la solicitud original. Recuperar no crea otro plan.")}</p>
+          <div class="stack">${(frozen?.exercises||[]).map((e,i)=>`<div class="helptext" data-pending-exercise>${i+1}. ${esc(e.nombre)} · ${esc(e.series)} × ${esc(e.reps)}</div>`).join("")}</div>
+          <button class="btn btn-primary" data-act="recover-start" ${busy||!sameOwner?'disabled':''}>${busy?'Recuperando…':startPending.outcome==="legacy_pending"?'Reintentar guardado':'Recuperar inicio original'}</button>
+          <button class="btn btn-ghost" data-act="close-pending" ${busy?'disabled':''}>Cerrar aviso</button>
+          <p class="helptext">Cerrar este aviso no cancela un inicio ni elimina un entrenamiento pendiente.</p>`;
+        modalEl.querySelector('[data-act="close-pending"]').onclick=exit;
+        modalEl.querySelector('[data-act="recover-start"]').onclick=async()=>{
+          if(busy || state.profile?.id!==owner || authLoadGeneration!==epoch)return;busy="start";draw();
+          try{await completeStart(await startSession(deepClone(frozen),{special:true,recoverStart:true,
+            expectedSessionId:startPending.request?.sessionId||startPending.sessionId}),frozen);}catch(e){messages=["No se pudo recuperar. La solicitud original se conserva."];}
+          busy=false;draw();
+        };return;
+      }
+      const ctx=specialEditorContext(),validation=editor?validateSpecialEditor(editor,ctx):[];
+      const enabled=editor?editor.day.exercises.filter(e=>!editor.metaById[e.id].locked && editor.metaById[e.id].regenerationAllowed).length:0;
+      const errors=[...messages,...(!form && editor?validation:[])];
+      const alerts=errors.length?`<div role="status" class="helptext">${Array.from(new Set(errors)).map(m=>`<p>${esc(m)}</p>`).join("")}</div>`:"";
+      if(confirmation){
+        modalEl.innerHTML=`<h3>Conservar o descartar</h3><p>${esc(confirmation.text)}</p><div class="modal-actions"><button class="btn btn-ghost" data-confirm="no">Conservar</button><button class="btn btn-primary" data-confirm="yes">Descartar</button></div>`;
+        modalEl.querySelector('[data-confirm="no"]').onclick=()=>{confirmation=null;draw();};
+        modalEl.querySelector('[data-confirm="yes"]').onclick=()=>{const action=confirmation.action;confirmation=null;action();};return;
+      }
+      if(form){
+        const candidates=Array.from(ctx.allowed).filter(n=>!editor.day.exercises.some(e=>e.id!==form.id && ctx.canonical(e.nombre)===n));
+        modalEl.innerHTML=`<h3>${form.id?"Editar ejercicio":"Agregar ejercicio"}</h3>
+          <p class="helptext">Al aplicar, el ejercicio queda protegido. Podés desbloquearlo después.</p>
+          <div class="field"><label for="special-name">Ejercicio</label><input id="special-name" data-field="nombre" list="special-candidates" autocomplete="off" value="${esc(form.nombre)}"><datalist id="special-candidates">${candidates.map(n=>`<option value="${esc(n)}"></option>`).join("")}</datalist></div>
+          <div class="field-row"><div class="field"><label for="special-series">Series (1–12)</label><input id="special-series" data-field="series" type="number" min="1" max="12" step="1" value="${esc(form.series)}"></div>
+          <div class="field"><label for="special-reps">Repeticiones</label><input id="special-reps" data-field="reps" maxlength="12" placeholder="10 o 8-12" value="${esc(form.reps)}"></div></div>
+          <div class="field"><label for="special-notes">Notas</label><textarea id="special-notes" data-field="notas">${esc(form.notas)}</textarea></div>
+          ${alerts}<div class="modal-actions"><button class="btn btn-ghost" data-form="cancel">Volver</button><button class="btn btn-primary" data-form="save">Aplicar</button></div>`;
+        modalEl.querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{form[el.dataset.field]=el.value;});
+        modalEl.querySelector('[data-form="cancel"]').onclick=()=>{form=null;messages=[];draw();modalEl.scrollTop=listScroll;};
+        modalEl.querySelector('[data-form="save"]').onclick=()=>{
+          const r=editSpecialPlan(editor,{type:form.id?"save":"add",...form},specialEditorContext());
+          if(r.ok){editor=r.editor;form=null;messages=[];draw();modalEl.scrollTop=listScroll;}else{messages=r.errors;draw();}
+        };return;
+      }
+      const chips=SPECIAL_SUBGROUPS.map(g=>`<button class="btn btn-sm ${groups.includes(g)?'btn-primary':'btn-ghost'}" data-sgroup="${g}">${SPECIAL_SUBGROUP_LABELS[g]}</button>`).join("");
+      const variants=groups.length?"":`<div class="row" style="flex-wrap:wrap">${Object.keys(FULL_BODY_VARIANTS).map(k=>`<button class="btn btn-sm ${k===fullBody?'btn-primary':'btn-ghost'}" data-fb="${k}" style="flex:1;white-space:normal;height:auto">${FULL_BODY_VARIANTS[k].label}<br>${FULL_BODY_VARIANTS[k].desc}</button>`).join("")}</div>`;
+      const rows=editor?editor.day.exercises.map((ex,i)=>{
+        const m=editor.metaById[ex.id];
+        return `<div class="card" data-special-row="${esc(ex.id)}" style="padding:10px;min-width:0">
+          <b style="overflow-wrap:anywhere">${i+1}. ${esc(ex.nombre)}</b><p class="helptext">${esc(ex.series)} × ${esc(ex.reps)} · ${m.locked?"Protegido":"Regenerable"}${m.manuallyEdited?" · edición manual":""}${ex.omitido?" · Omitido":""}${ex.extra?" · Extra":""}</p>${ex.notas?`<p class="helptext">${esc(ex.notas)}</p>`:""}
+          ${typeof ex.omitido==="boolean"?`<button class="btn btn-sm btn-ghost" data-omit="${esc(ex.id)}">${ex.omitido?"Restaurar":"Omitir"}</button>`:""}
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm btn-outline" data-edit="${esc(ex.id)}">Editar</button><button class="btn btn-sm btn-ghost" data-lock="${esc(ex.id)}" aria-pressed="${m.locked}" title="${m.locked?'Permitir reemplazar al regenerar':'Conservar al regenerar'}">${m.locked?"Desbloquear":"Proteger"}</button>
+          <button class="btn btn-sm btn-ghost" data-up="${esc(ex.id)}" ${i===0?'disabled':''} aria-label="Subir ${esc(ex.nombre)}">↑</button><button class="btn btn-sm btn-ghost" data-down="${esc(ex.id)}" ${i===editor.day.exercises.length-1?'disabled':''} aria-label="Bajar ${esc(ex.nombre)}">↓</button><button class="btn btn-sm btn-ghost" data-remove="${esc(ex.id)}">Quitar</button></div></div>`;
+      }).join(""):"";
+      const familiar=editor?editor.day.exercises.filter(e=>ctx.habituales.has(ctx.canonical(e.nombre))).length:0;
+      modalEl.innerHTML=`<h3>Día Especial</h3><p class="helptext">Preparación temporal: todavía no hay un entrenamiento iniciado.</p>
+        <details ${editor?'':'open'}><summary>Grupos musculares ${groups.length?'('+groups.length+')':'· Full Body'}</summary><div class="special-grid">${chips}</div>${variants}</details>
+        ${editor?`<p class="helptext">${editor.day.exercises.length} ejercicios · ${editor.day.exercises.length-enabled} protegidos · ${familiar} habituales / ${editor.day.exercises.length-familiar} diferentes. Proporción orientativa.</p><div class="stack">${rows}</div><button class="btn btn-outline" data-add>Agregar ejercicio</button>`:''}
+        ${editor && editor.revision===0?specialGenerationInfoHtml(editor.day.generationInfo,true):""}${alerts}<div class="stack">${editor?`<button class="btn btn-ghost" data-act="regen" ${busy?'disabled':''}>Regenerar desbloqueados (${enabled})</button><button class="btn btn-primary" data-act="start" ${busy||blocked()||validation.length?'disabled':''}>${busy==="start"?'Iniciando…':'Comenzar'}</button>`:`<button class="btn btn-primary" data-act="gen">Generar Día Especial</button>`}<button class="btn btn-ghost" data-act="cancel" ${busy?'disabled':''}>Cerrar</button></div>`;
+      modalEl.querySelectorAll('[data-sgroup]').forEach(b=>b.onclick=()=>changeSelection(groups.includes(b.dataset.sgroup)?groups.filter(g=>g!==b.dataset.sgroup):[...groups,b.dataset.sgroup],fullBody));
+      modalEl.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>{if(b.dataset.fb!==fullBody)changeSelection(groups,b.dataset.fb);});
+      modalEl.querySelector('[data-act="cancel"]').onclick=exit;
+      const gen=modalEl.querySelector('[data-act="gen"]');if(gen)gen.onclick=()=>{editor=createSpecialEditor(generateSpecialDay(groups,fullBody));messages=[];draw();};
+      if(!editor)return;
+      modalEl.querySelector('[data-add]').onclick=()=>openForm(null);
+      for(const [attr,type,direction] of [['edit','edit'],['lock','lock'],['omit','omit'],['remove','remove'],['up','move',-1],['down','move',1]]){
+        modalEl.querySelectorAll('[data-'+attr+']').forEach(b=>b.onclick=()=>{
+          if(busy)return;const id=b.dataset[attr];if(type==='edit'){openForm(id);return;}
+          const scroll=modalEl.scrollTop;
+          apply(editSpecialPlan(editor,{type,id,direction,locked:!editor.metaById[id].locked},specialEditorContext()));modalEl.scrollTop=scroll;
+        });
+      }
+      modalEl.querySelector('[data-act="regen"]').onclick=()=>{
+        if(busy)return;busy=true;
+        const scroll=modalEl.scrollTop;
+        // No cambiar el DOM bajo el segundo clic: puede caer sobre otro control.
+        modalEl.querySelectorAll('button').forEach(b=>b.disabled=true);
+        try{
+          const result=regenerateSpecialPlan(editor,specialEditorContext());
+          if(result.ok){editor=result.editor;messages=result.warnings||[];}else messages=result.errors;
+        }catch(e){messages=["No se pudo regenerar; conservamos la propuesta."];}
+        setTimeout(()=>{busy=false;if(back.isConnected){draw();modalEl.scrollTop=scroll;}},500);
       };
+      modalEl.querySelector('[data-act="start"]').onclick=async()=>{
+        if(busy || form)return;
+        if(blocked()){messages=["Hay otra sesión u operación pendiente, o cambió la cuenta. Conservamos esta propuesta."];draw();return;}
+        const errors=validateSpecialEditor(editor,specialEditorContext());
+        if(errors.length){messages=errors;draw();return;}
+        busy="start";draw();
+        try{
+          const day=specialEditorDay(editor),result=await startSession(day,{special:true});
+          await completeStart(result,day);
+        }catch(e){messages=["No se confirmó el inicio. La preparación sigue abierta."];}
+        busy=false;draw();
+      };
+      if(busy)modalEl.querySelectorAll('button').forEach(b=>b.disabled=true);
     }
     draw();
+    // Sólo lectura. Una solicitud durable puede existir sin haber llegado a state.rutinaRaw.
+    (async()=>{
+      // No crear IndexedDB durante una preparación: sin base no hay solicitud durable.
+      if(typeof indexedDB.databases==="function" && !(await indexedDB.databases()).some(db=>db.name==="vodafit-rutina-drafts"))return null;
+      return rutinaCache.get(owner);
+    })().then(row=>{
+      if(!back.isConnected)return;
+      if(state.profile?.id!==owner || authLoadGeneration!==epoch){finishClose();return;}
+      const request=row?.draft.__v48StartRequest,active=row?.draft.sesionActiva;
+      if(request)startPending={outcome:"pending",request:deepClone(request),day:deepClone(request.specialDay)};
+      else if(active?.schemaVersion===48)startPending={outcome:"pending",sessionId:active.sessionId,day:deepClone(active.day)};
+      checking=false;draw();
+    }).catch(()=>{
+      if(!back.isConnected)return;
+      // No habilitar otro plan si no se puede comprobar la existencia de una solicitud.
+      checking=false;startPending={outcome:"conflict",code:"LOCAL_STORAGE_ERROR",day:null};
+      messages=["No se pudo comprobar el almacenamiento local. Cerrá el aviso y reintentá; no se creó una sesión."];draw();
+    });
   }
 
   /* ================= CALENDARIO ================= */
@@ -7559,7 +7837,7 @@
               <div class="lex">${esc(e.dayNombre||"Entrenamiento")}</div>
               <div class="ldate">${calendarOriginLabelHtml(calendarOriginFor(e))}${calendarOriginFor(e)==="especial" ? " · suma al objetivo semanal" : ""}</div>
               <div class="helptext">${sessionDurationText(e)}</div>
-              ${e.sessionId?`<button class="btn btn-ghost" data-view-native-session="${esc(e.id)}">Ver series</button>`:''}
+              ${e.sessionId||e.isSpecial?`<button class="btn btn-ghost" data-view-native-session="${esc(e.id)}">${e.isSpecial?'Ver planes y registros':'Ver series'}</button>`:''}
             </div>
             <div class="row" style="gap:8px; align-items:center">
               ${e.isManual
@@ -7576,6 +7854,7 @@
     m.querySelectorAll('[data-view-native-session]').forEach(btn=>btn.onclick=async()=>{
       const entry=list.find(e=>e.id===btn.dataset.viewNativeSession),owner=state.profile?.id,generation=authLoadGeneration;
       if(!entry || !owner) return;
+      if(entry.isSpecial){openSpecialHistoryDetail(entry.id,()=>openCalDayModal(date));return;}
       btn.disabled=true;
       try {
         const rows=await Store.listSessionRegistros(owner,entry.id);
@@ -7627,6 +7906,126 @@
     }catch{}
     return esc('Duración: '+duration+hours);
   }
+  // V51.4 4D: read-only archive. No reconstruction from current routines/catalogue.
+  function specialHistoryPlan(archive,which,workout){
+    if(!archive)return {status:"absent",message:"Plan histórico no disponible: no hay snapshot archivado."};
+    const incompatible=()=>({status:"incompatible",message:"Formato de plan incompatible. No se puede mostrar este snapshot."});
+    if(archive.entreno_id!==workout.id || archive.sesion_id!==workout.sesion_id ||
+      archive.formato_version!==1 || !["reserva","transicion"].includes(archive.origen) ||
+      !["disponible","no_disponible"].includes(archive.final_estado))return incompatible();
+    const plan=archive[which==="initial"?"plan_inicial":"plan_final"];
+    if(which==="initial" && archive.origen==="transicion" && plan===null)
+      return {status:"absent",message:"Plan inicial no disponible: este entrenamiento comenzó antes de la captura de snapshots."};
+    if(which==="final" && archive.origen==="transicion" && archive.final_estado==="no_disponible" && plan===null)
+      return {status:"absent",message:"Plan final histórico no disponible."};
+    if(which==="final" && archive.final_estado!=="disponible")return incompatible();
+    if(!plan || plan.version!==1 || typeof plan.id!=="string" || typeof plan.nombre!=="string" ||
+      !Array.isArray(plan.exercises) || !plan.exercises.length ||
+      !(plan.specialGroups==null || Array.isArray(plan.specialGroups) && plan.specialGroups.every(g=>typeof g==="string")) ||
+      !(plan.fullBody==null || typeof plan.fullBody==="string"))return incompatible();
+    const ids=new Set();
+    for(const e of plan.exercises){
+      if(!e || typeof e.id!=="string" || !e.id || ids.has(e.id) || typeof e.nombre!=="string" ||
+        !["string","number"].includes(typeof e.series) || typeof e.reps!=="string" ||
+        typeof e.omitido!=="boolean" || typeof e.extra!=="boolean" || typeof e.notas!=="string")return incompatible();
+      ids.add(e.id);
+    }
+    return {status:"ready",plan};
+  }
+  function specialHistoryPlanHtml(plan){
+    return `<p><b>${esc(plan.nombre)}</b></p><p class="helptext">Prescripción guardada; no indica series realizadas.${plan.fullBody?' · Cuerpo completo: '+esc(plan.fullBody):''}${plan.specialGroups?.length?' · '+plan.specialGroups.map(esc).join(', '):''}</p>`+
+      plan.exercises.map((e,i)=>`<div class="card stack"><b>${i+1}. ${esc(e.nombre)}</b><span>${esc(e.series)} series × ${esc(e.reps)} reps</span><span class="helptext">${e.omitido?'Omitido':'Previsto'}${e.extra?' · Extra':''}</span>${e.notas?`<p class="helptext">${esc(e.notas)}</p>`:''}</div>`).join('');
+  }
+  function specialHistoryRecordsHtml(rows,plan){
+    if(!rows.length)return '<p class="helptext">No hay registros realizados vinculados a este entrenamiento.</p>';
+    const groups=new Map(),exercises=plan?.exercises||[];
+    // Missing instance is deliberately unique per record, never grouped by name/date.
+    rows.forEach((r,i)=>{const key=r.exerciseInstance?"instance:"+r.exerciseInstance:"record:"+i;
+      if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);});
+    return [...groups.values()].map(group=>{
+      const instance=group[0].exerciseInstance,ex=instance && exercises.find(e=>e.id===instance);
+      return `<div class="stack">${nativeHistoryRowsHtml(group)}<p class="helptext">${ex?`Instancia del plan final: ${esc(ex.nombre)}${ex.extra?' · Extra':''}`:instance?'Sin correspondencia disponible con el plan final.':'Sin identificador de instancia; no se asocia a un ejercicio del plan.'}</p></div>`;
+    }).join('');
+  }
+  function openSpecialHistoryDetail(entrenoId,onBack){
+    const owner=state.profile?.id,epoch=authLoadGeneration;
+    if(!owner)return;
+    const labels={initial:"Plan inicial",final:"Plan final",records:"Registros realizados"};
+    const sections=Object.fromEntries(Object.keys(labels).map(k=>[k,{status:"loading",token:0}]));
+    let deleted=false,repeating=false;
+    const m=openModal(`<div class="special-history" style="min-width:0;overflow-wrap:anywhere"><h3>Día especial</h3><p data-special-heading class="helptext"></p><div data-special-notice role="status"></div>${Object.entries(labels).map(([k,label])=>`<section class="stack" style="margin-top:18px" aria-label="${label}"><h4>${label}</h4><div data-special-section="${k}" aria-live="polite"></div></section>`).join('')}<div class="modal-actions"><button class="btn btn-primary" data-special-back>${onBack?'Volver':'Cerrar'}</button></div></div>`);
+    const current=()=>state.profile?.id===owner && authLoadGeneration===epoch && m.isConnected;
+    const live=()=>current() && !deleted;
+    const repeat=document.createElement('button');repeat.className='btn btn-outline';repeat.dataset.specialRepeat='';repeat.textContent='Repetir Día especial';repeat.disabled=true;
+    const reason=document.createElement('p');reason.className='helptext';reason.dataset.repeatReason='';
+    m.querySelector('[data-special-notice]').after(repeat,reason);
+    function drawRepeat(){
+      const final=sections.final;
+      repeat.disabled=deleted || repeating || final.status!=="ready" || !current();
+      reason.textContent=deleted?"El entrenamiento ya no está disponible.":final.status==="ready"?
+        "Se copiará exclusivamente el plan final, sin pesos ni registros realizados.":
+        final.status==="loading"?"Comprobando el plan final archivado…":final.message;
+    }
+    repeat.onclick=()=>{
+      if(!live() || repeating || sections.final.status!=="ready")return;
+      repeating=true;drawRepeat();
+      const token=sections.final.token;
+      // Absorber el segundo tap antes de reemplazar el DOM (podría caer en el fondo).
+      setTimeout(()=>{
+        if(live() && sections.final.status==="ready" && sections.final.token===token){
+          try{openSpecialDayModal(repeatSpecialEditor(sections.final.plan));}
+          catch(error){showToast("No se pudo copiar el plan final. Reintentá.");}
+        }
+        repeating=false;if(current())drawRepeat();
+      },400);
+    };
+    m.querySelector('[data-special-back]').onclick=()=>{if(!current())return;if(onBack)onBack();else closeModal();};
+    function draw(k){
+      if(!live())return;
+      drawRepeat();
+      const s=sections[k],node=m.querySelector(`[data-special-section="${k}"]`);
+      node.innerHTML=s.status==="loading"?'<p class="helptext">Cargando…</p>':
+        (s.status==="ready"?(k==="records"?specialHistoryRecordsHtml(s.rows,sections.final.plan):specialHistoryPlanHtml(s.plan)):
+          `<p class="helptext" role="status">${esc(s.message)}</p>`)+
+          `<button class="btn btn-ghost" data-special-retry="${k}">${s.status==="error"?'Reintentar':'Actualizar sección'}</button>`;
+      const btn=node.querySelector('[data-special-retry]');if(btn)btn.onclick=()=>load(k);
+    }
+    function missing(){
+      if(!live())return;deleted=true;drawRepeat();
+      m.querySelector('[data-special-notice]').textContent="Este entrenamiento ya no está disponible. Puede haber sido eliminado.";
+      Object.keys(labels).forEach(k=>{sections[k]={status:"absent"};m.querySelector(`[data-special-section="${k}"]`).textContent="Detalle no disponible.";});
+    }
+    async function load(k){
+      if(!live() || sections[k].busy)return;
+      const token=sections[k].token+1;
+      sections[k]={status:"loading",token,busy:true};draw(k);
+      try{
+        const before=await Store.readSpecialHistoryWorkout(owner,entrenoId);
+        if(!live())return;
+        if(!before){missing();return;}
+        if(before.profile_id!==owner || before.id!==entrenoId || before.is_special!==true)throw Error('WORKOUT_MISMATCH');
+        const data=k==="records"?await Store.listSessionRegistros(owner,entrenoId):await Store.readSpecialHistoryPlan(owner,entrenoId);
+        if(!live())return;
+        // A second owner-scoped read detects deletion/cascade while detail was in flight.
+        const after=await Store.readSpecialHistoryWorkout(owner,entrenoId);
+        if(!live())return;
+        if(!after){missing();return;}
+        if(after.profile_id!==owner || after.id!==entrenoId || after.is_special!==true || after.sesion_id!==before.sesion_id)throw Error('WORKOUT_CHANGED');
+        if(k==="records" && (data.some(r=>r.entrenoId!==entrenoId) ||
+          after.sesion_id && data.length!==after.sets_completados))throw Error('RECORDS_CHANGED');
+        if(sections[k].token!==token)return;
+        sections[k]={token,...(k==="records"?{status:"ready",rows:data}:specialHistoryPlan(data,k,after))};
+        m.querySelector('[data-special-heading]').textContent=after.day_nombre+" · "+fmtDate(after.date);
+      }catch(error){
+        if(!live() || sections[k].token!==token)return;
+        sections[k]={token,status:"error",message:"No se pudo cargar o verificar esta sección. Reintentá con conexión."};
+      }
+      draw(k);
+      if(k==="final" && sections.records.status==="ready")draw("records");
+    }
+    Object.keys(labels).forEach(k=>load(k));
+  }
+
   function nativeHistoryRowsHtml(rows){
     const groups=new Map();
     for(const r of rows){const key=r.exerciseInstance||r.exercise;if(!groups.has(key)) groups.set(key,[]);groups.get(key).push(r);}
@@ -8050,7 +8449,7 @@
     const autoBtn = el.querySelector("#btn-auto-routine");
     if(autoBtn) autoBtn.onclick = openAutoRoutineModal;
     const specialBtn = el.querySelector("#btn-special-day");
-    if(specialBtn) specialBtn.onclick = openSpecialDayModal;
+    if(specialBtn) specialBtn.onclick = ()=>openSpecialDayModal();
     const focusedBtn = el.querySelector("#btn-focused-routine");
     if(focusedBtn) focusedBtn.onclick = openFocusedRoutineModal;
     // V29: navegación del historial semanal.
@@ -8213,46 +8612,108 @@
   // sets/setLogs, mismo guardado en sesionActiva), solo que con slot
   // "especial" y el día completo embebido en `specialDay` (ese día no vive
   // en ninguna rutina, así que sessionDay() no lo encontraría en rutinaSlots).
+  // Un único vuelo por inicio, incluyendo las esperas previas a la reserva V48.
+  let sessionStartFlight=null;
   function startSession(day, opts){
-    if(state.rutinaRaw?.__v48TerminalRequest || nativeTerminalRefresh){showToast("Hay una operación pendiente. Reconciliá antes de iniciar otro entrenamiento.");return;}
-    if(nativeSession()){state.tab="sesion";render();return;}
-    if(state.persistence && state.persistence.clienteV48 && !state.unresolvedSession && !state.session){
-      const owner=state.profile.id,generation=authLoadGeneration;
-      return nativeLifecycle.start(owner,rutinaSync.getContext()?.base,day,opts && opts.special?"especial":state.activeSlot,navigator.onLine!==false).then(async result=>{
-        if(generation!==authLoadGeneration || !state.profile || state.profile.id!==owner) return result;
-        if(result.ok){await loadProfileData();if(generation===authLoadGeneration && state.profile?.id===owner){state.tab="sesion";render();}}
-        else showToast(result.code==="ONLINE_REQUIRED" ? "Necesitás conexión para iniciar un entrenamiento V48."
-          // V50.2 (E8): decía "todavía no está habilitado", imposible con
-          // capabilities = {metadata:true, rpc:true}. V48_NOT_READY sólo puede
-          // salir de un build sin esas capacidades, no de una etapa pendiente.
-          : result.code==="V48_NOT_READY" ? "Esta versión de la app no puede reservar el inicio online. No se creó ninguna sesión."
-          : "No se confirmó el inicio ("+result.code+"). La solicitud se conserva para reintentar sin duplicar.");
-        return result;
-      });
+    const owner=state.profile?.id,generation=authLoadGeneration,special=!!opts?.special;
+    const snapshot=deepClone(day),valid=()=>owner && state.profile?.id===owner && generation===authLoadGeneration;
+    const rejected=code=>({ok:false,code,outcome:/CONFLICT|IN_PROGRESS/.test(code)?"conflict":"rejected"});
+    const terminal=()=>state.rutinaRaw?.__v48TerminalRequest || nativeTerminalRefresh;
+    if(!valid())return rejected("ACCOUNT_CHANGED");
+    if(terminal()){showToast("Hay una operación pendiente. Reconciliá antes de iniciar otro entrenamiento.");return rejected("OPERATION_IN_PROGRESS");}
+    if(sessionStartFlight){
+      return sessionStartFlight.owner===owner && sessionStartFlight.generation===generation &&
+        VodaFitPersistence.equal(sessionStartFlight.day,snapshot)?sessionStartFlight.promise:{...rejected("START_IN_PROGRESS"),day:deepClone(sessionStartFlight.day)};
     }
-    if(state.unresolvedSession || (state.persistence && state.persistence.clienteV48)){
-      // V50.2 (E8): esta rama no significa que falte habilitar nada —se llega
-      // con un borrador que este build no puede interpretar, o con una sesión
-      // heredada en una cuenta ya activada—. El texto viejo le decía a una
-      // cuenta activada que la función que estaba usando no existía.
-      showToast("Tenés un entrenamiento anterior sin cerrar. Finalizalo o cancelalo desde Mi rutina antes de empezar otro. Se conserva tal como está."); return;
+    const existing=nativeSession();
+    if(existing){
+      state.tab="sesion";render();
+      return opts?.recoverStart && existing.sessionId===opts.expectedSessionId?
+        {ok:true,outcome:"recovered",sessionId:existing.sessionId}:rejected("ACTIVE_SESSION_EXISTS");
     }
-    if(state.session){state.tab="sesion";render();return;}
-    const special = !!(opts && opts.special);
-    const sets = {};
-    const setLogs = {};
-    (day.exercises||[]).forEach(ex=>{
-      const n = sessionSetCount(ex);
-      sets[ex.id] = new Array(n).fill(false);
-      setLogs[ex.id] = new Array(n).fill(null);
-    });
-    state.session = { dayId: day.id, slot: special ? "especial" : state.activeSlot, dayNombre: day.nombre, startedAt: Date.now(), sets, setLogs };
-    if(special) state.session.specialDay = day;
-    state.tab = "sesion";
-    persistRutina(); // guardado inmediato: si cierran la app un segundo después, el entrenamiento ya quedó recuperable
-    render();
+    if(state.persistence?.clienteV48 && !state.unresolvedSession && !state.session){
+      const promise=(async()=>{
+        let result;
+        try{
+          await borradorV48.esperar();
+          if(!valid())return rejected("ACCOUNT_CHANGED");
+          if(terminal())return rejected("OPERATION_IN_PROGRESS");
+          if(state.session || state.unresolvedSession)return rejected("ACTIVE_SESSION_EXISTS");
+          const context=rutinaSync.getContext();
+          if(context?.blocked || state.persistence?.conflict)return rejected(context?.blocked||"LOCAL_CONFLICT");
+          const cached=await rutinaCache.get(owner);
+          if(!valid())return rejected("ACCOUNT_CHANGED");
+          if(terminal())return rejected("OPERATION_IN_PROGRESS");
+          if(opts?.recoverStart && cached?.draft.sesionActiva?.sessionId===opts.expectedSessionId){
+            result={ok:true,outcome:"recovered",sessionId:opts.expectedSessionId};
+          }else{
+            // Validación de NUEVA reserva. Una recuperación no reescribe el snapshot durable.
+            if(!cached?.draft.__v48StartRequest && special){
+              const errors=validateSpecialEditor({day:snapshot},specialEditorContext());
+              if(errors.length)return {...rejected("INVALID_SPECIAL_DAY"),errors};
+            }
+            const base=rutinaSync.getContext()?.base;
+            result=opts?.recoverStart?await nativeLifecycle.recover(owner,base,navigator.onLine!==false):
+              await nativeLifecycle.start(owner,base,snapshot,special?"especial":state.activeSlot,navigator.onLine!==false);
+          }
+          if(!valid())return rejected("ACCOUNT_CHANGED");
+          if(result.ok && !result.unchanged){
+            const expected=result.sessionId||result.request?.sessionId||result.envelope?.data.sesionActiva?.sessionId;
+            await loadProfileData();
+            if(!valid())return rejected("ACCOUNT_CHANGED");
+            const active=nativeSession();
+            if(!active || active.sessionId!==expected || state.persistence?.conflict || state.nativeReconcileIssue)
+              return {...result,ok:false,outcome:"conflict",code:"START_RECOVERY_DIVERGED",pending:true};
+            if(result.outcome==="confirmed" && special && !VodaFitPersistence.equal(active.day,snapshot))
+              return {...result,ok:false,outcome:"conflict",code:"DIVERGENT_RESERVATION",pending:true};
+            state.tab="sesion";render();
+            return {...result,sessionId:active.sessionId,outcome:result.outcome||"confirmed"};
+          }
+          if(result.unchanged)return rejected("START_NOT_FOUND");
+          showToast(result.code==="ONLINE_REQUIRED"?"Necesitás conexión para confirmar el inicio.":result.code==="V48_NOT_READY"?"Esta versión de la app no puede reservar el inicio online. No se creó ninguna sesión.":"No se confirmó el inicio ("+result.code+").");
+          return result;
+        }catch(error){
+          // Si hubo confirmación pero falló la recarga, no habilitar otro plan.
+          return {ok:false,code:"START_LOCAL_ERROR",outcome:result?.ok?"pending":"conflict",pending:!!result?.ok,
+            ...(result?.request?{request:result.request}:{}),...(result?.sessionId?{sessionId:result.sessionId}:{})};
+        }
+      })();
+      sessionStartFlight={owner,generation,day:snapshot,promise};
+      promise.finally(()=>{if(sessionStartFlight?.promise===promise)sessionStartFlight=null;});return promise;
+    }
+    if(state.unresolvedSession || state.persistence?.clienteV48){showToast("Tenés un entrenamiento anterior sin cerrar. Finalizalo o cancelalo desde Mi rutina antes de empezar otro. Se conserva tal como está.");return rejected("ACTIVE_SESSION_EXISTS");}
+    if(state.persistence?.conflict || rutinaSync.getContext()?.blocked)return rejected("LOCAL_CONFLICT");
+    let session=state.session;
+    if(session){
+      if(!opts?.recoverStart || !special || session.slot!=="especial" || !VodaFitPersistence.equal(session.specialDay,snapshot)){
+        state.tab="sesion";render();return rejected("ACTIVE_SESSION_EXISTS");
+      }
+    }else{
+      if(opts?.recoverStart)return rejected("START_NOT_FOUND");
+      if(special){
+        const message="Día especial requiere V48 y el contrato V51.4. Conservamos la preparación; podés reintentar cuando estén disponibles.";
+        showToast(message);return {...rejected("V48_NOT_READY"),errors:[message]};
+      }
+      const sets={},setLogs={};
+      (snapshot.exercises||[]).forEach(ex=>{const n=sessionSetCount(ex);sets[ex.id]=new Array(n).fill(false);setLogs[ex.id]=new Array(n).fill(null);});
+      session={dayId:snapshot.id,slot:special?"especial":state.activeSlot,dayNombre:snapshot.nombre,startedAt:Date.now(),sets,setLogs};
+      if(special)session.specialDay=snapshot;
+      state.session=session;
+    }
+    state.tab="sesion";
+    // V47: conservar memoria si falla; esperar durabilidad sin inventar otra sesión.
+    const promise=(async()=>{
+      try{
+        const saved=await persistRutina();
+        if(!valid())return rejected("ACCOUNT_CHANGED");
+        if(state.session!==session)return rejected("SESSION_CHANGED");
+        return saved.ok && !saved.conflict?{ok:true,outcome:opts?.recoverStart?"recovered":"confirmed",legacy:true}:
+          {ok:false,outcome:"legacy_pending",code:saved.code||"LEGACY_SAVE_FAILED",pending:true,day:deepClone(snapshot),localSaved:!!saved.localSaved};
+      }catch(error){return valid()?{ok:false,outcome:"legacy_pending",code:"LEGACY_SAVE_FAILED",pending:true,day:deepClone(snapshot)}:rejected("ACCOUNT_CHANGED");}
+    })();
+    sessionStartFlight={owner,generation,day:snapshot,promise};
+    promise.finally(()=>{if(sessionStartFlight?.promise===promise)sessionStartFlight=null;});render();return promise;
   }
-
   function renderSession(){
     const day = sessionDay();
     if(!day){ state.session=null; state.tab="rutina"; render(); return; }
@@ -9848,7 +10309,7 @@
     const grupos = agruparHistorialPorEntrenamiento(historial);
     const pad = sangria ? ' style="padding-left:22px; opacity:.92"' : "";
     return grupos.map(g=>`
-      <div class="log-ent"${sangria?' style="padding-left:22px"':""}>${esc(fmtDate(g.date))}${g.filas.length>1?` · ${g.filas.length} series`:""}</div>
+      <div class="log-ent"${sangria?' style="padding-left:22px"':""}>${esc(fmtDate(g.date))}${g.filas.length>1?` · ${g.filas.length} series`:""}${g.entrenoId && state.entrenos.some(e=>e.id===g.entrenoId && e.isSpecial)?` <button class="btn btn-ghost" data-special-history="${esc(g.entrenoId)}">Ver Día especial</button>`:''}</div>
       ${g.filas.map(r=>`
         <div class="logrow" data-del-log="${r.id}"${pad}>
           <div>
@@ -10151,6 +10612,9 @@
     const exportBtn = el.querySelector("#btn-export-csv");
     if(exportBtn) exportBtn.onclick = ()=> exportCSV(filterHistory(state.registros));
 
+    el.querySelectorAll('[data-special-history]').forEach(btn=>{
+      btn.onclick=event=>{event.stopPropagation();openSpecialHistoryDetail(btn.dataset.specialHistory);};
+    });
     el.querySelectorAll("[data-del-log]").forEach(row=>{
       row.addEventListener("contextmenu", (e)=> e.preventDefault());
       row.style.cursor = "pointer";
@@ -12574,7 +13038,7 @@
   }
   /* V49 update coordinator. State is ephemeral; existing draft/journal formats stay intact. */
   const APP_RELEASE = "49.1";
-  const APP_BUILD = "8456eec04ec6d32e5fa51619cb8cdd7297ee8ede5527cc4885dc8363506f7a8e";
+  const APP_BUILD = "2cbbc88d137c0e25b12ab9c2c10e2ebf82ddd6dbe52e0b2e8492381b51b1683e";
   const updates = (()=>{
     let registration=null, pending=null, lock=null, lockTimer=null, refreshing=false, checking=false;
     let busy=0, saveFailure=false, lastInteraction=0;
@@ -12770,7 +13234,8 @@
     nativeSession, nativeLifecycle, nativeAdapter, nativeReconciler, nativeTerminalAdapter, requestNativeFinish, render, screenSession, mountSession, saveSessionProgress, finalizeSession,
     persistence:VodaFitPersistence, persistRutina, loadProfileData, handleAuthStateChange, clearAccountData,
     pickLegDayExercises, legDayRulesOk, legEmphasisSequence, LEG_ROLE_WEIGHTS, LEG_PRIORITY, reorderDayExercisesByGroup,
-    generateSpecialDay, exerciseSubgroup10, ambiguousLegExercises, SPECIAL_SUBGROUPS, FULL_BODY_VARIANTS,
+    createSpecialEditor, specialEditorContext, specialEditorDay, validateSpecialEditor, editSpecialPlan, regenerateSpecialPlan,
+    selectSpecialExercises, specialCountRange, specialGenerationInfoHtml, generateSpecialDay, exerciseSubgroup10, ambiguousLegExercises, SPECIAL_SUBGROUPS, FULL_BODY_VARIANTS,
     specialTargetCount, EXERCISE_HOWTO_LINKS, exerciseHowtoLinkFor, computeRacha, startSession, sessionDay, openSpecialDayModal,
     generateAutoRoutine, exerciseEquipment, exercisePrincipalSecondaryGroups,
     exerciseMuscleGroup, muscleGroupPools, subgroupPools, MUSCLE_GROUPS,
@@ -12809,6 +13274,7 @@
     registroOrdenDesc, registroMaxHistorico, registroUltimaCarga, etiquetaDeSerie,
     agruparHistorialPorEntrenamiento, registroSerieAnterior, aplicarPrecargaNativa, referenciasParaMostrarNativa, nombresFiltrablesDelHistorial,
     registroStatsHtml, registroHistorialHtml, sparklineFor,
+    openSpecialHistoryDetail, repeatSpecialEditor, specialHistoryPlan, specialHistoryPlanHtml, specialHistoryRecordsHtml,
     sessionExerciseCardHtml, toggleSessionSet,
     // v37 — vueltas del cronómetro de entrenamiento
     workoutClock, addWorkoutLap, clearWorkoutLaps, workoutLapRows, workoutLapsBlockHtml,
