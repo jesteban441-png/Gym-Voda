@@ -57,7 +57,9 @@ async function verify(sha,branch,previewToken){
   const url=new URL(status.environment_url);
   check(/^https:\/\/gym-voda-[a-z0-9]+-mi-cartera1\.vercel\.app$/.test(url.origin),'PREVIEW_ORIGIN');
   async function asset(file){
-    const headers=previewToken?{'x-vercel-protection-bypass':previewToken}:{};
+    // Ask for the original build bytes, without Vercel's appended feedback script.
+    const headers={'x-vercel-skip-toolbar':'1'};
+    if(previewToken)headers['x-vercel-protection-bypass']=previewToken;
     const r=await fetch(url.origin+'/'+file,{headers,redirect:'manual',signal:AbortSignal.timeout(15000)});
     check(![301,302,303,307,308,401,403].includes(r.status),'VERCEL_AUTH_REQUIRED');
     return r;
