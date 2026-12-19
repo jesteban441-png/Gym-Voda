@@ -1,16 +1,38 @@
 'use strict';
 const {get,check,probe,shell}=require('./preview.cjs');
-const {git,read,digest}=require('./engine.cjs');
+const {git,digest}=require('./engine.cjs');
 const repo='jesteban441-png/Gym-Voda';
+let githubToken;
+function githubSession(){
+  if(!githubToken){
+    const result=require('node:child_process').spawnSync('git',['-c','credential.interactive=false','credential','fill'],{
+      input:'protocol=https\nhost=github.com\n\n',encoding:'utf8',windowsHide:true,timeout:15000,
+      cwd:__dirname,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'Never'}
+    });
+    githubToken=result.status===0&&result.stdout.match(/^password=([^\r\n]+)/m)?.[1];
+    check(githubToken,'GITHUB_LOGIN_REQUIRED');
+  }
+  return githubToken;
+}
 async function api(suffix){
-  const r=await get('https://api.github.com/repos/'+repo+'/'+suffix);
+  const r=await get('https://api.github.com/repos/'+repo+'/'+suffix,{Authorization:'Bearer '+githubSession()});
+  check(r.status!==429&&r.headers.get('x-ratelimit-remaining')!=='0','GITHUB_RATE_LIMIT');
+  check(r.status!==401&&r.status!==403,'GITHUB_PERMISSION_REQUIRED');
   check(r.ok,'GITHUB_UNAVAILABLE');return r.json();
 }
+function validateProtection(p){
+  const rules=p.required_pull_request_reviews;
+  check(rules&&p.enforce_admins?.enabled===true&&p.required_status_checks?.strict===true&&
+    p.required_status_checks.checks?.some(c=>c.context==='verify'&&c.app_id===15368)&&
+    p.allow_force_pushes?.enabled===false&&p.allow_deletions?.enabled===false&&
+    !Object.values(rules.bypass_pull_request_allowances||{}).some(list=>list.length),'MAIN_UNPROTECTED');
+}
+async function protection(){validateProtection(await api('branches/main/protection'))}
 function gate(plan,approval){
   check(plan.environment==='preview'&&/^codex\/[\w.-]+$/.test(plan.branch),'PRODUCTION_DISABLED');
   check(plan.tests===true&&plan.restore===true&&plan.testing===true,'CHECKS_FAILED');
   check(approval?.scope==='preview'&&approval.sha===plan.sha&&approval.base===plan.base&&
-    approval.branch===plan.branch&&/^[0-9a-f]{40}$/.test(plan.sha)&&approval.expires>Date.now(),'NOT_APPROVED');
+    approval.branch===plan.branch&&/^[0-9a-f]{40}$/.test(plan.sha)&&Number.isSafeInteger(approval.expires)&&approval.expires>Date.now(),'NOT_APPROVED');
   check(plan.head===plan.sha&&plan.main===plan.base,'REF_MOVED');
   return plan.sha+':refs/heads/'+plan.branch;
 }
@@ -33,7 +55,7 @@ async function verify(sha,branch,previewToken){
   check(!['failure','error','inactive'].includes(status?.state),'VERCEL_FAILED');
   check(status?.state==='success'&&status.creator.login==='vercel[bot]','PREVIEW_FAILED');
   const url=new URL(status.environment_url);
-  check(/^https:\/\/gym-voda-[a-z0-9-]+-mi-cartera1\.vercel\.app$/.test(url.origin),'PREVIEW_ORIGIN');
+  check(/^https:\/\/gym-voda-[a-z0-9]+-mi-cartera1\.vercel\.app$/.test(url.origin),'PREVIEW_ORIGIN');
   async function asset(file){
     const headers=previewToken?{'x-vercel-protection-bypass':previewToken}:{};
     const r=await fetch(url.origin+'/'+file,{headers,redirect:'manual',signal:AbortSignal.timeout(15000)});
@@ -49,4 +71,4 @@ async function verify(sha,branch,previewToken){
   }
   return {run:run.id,deployment:preview.id,origin:url.origin};
 }
-module.exports={gate,publish,verify,probe};
+module.exports={gate,publish,verify,probe,protection,validateProtection};

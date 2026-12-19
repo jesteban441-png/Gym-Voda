@@ -9,10 +9,25 @@ const {randomUUID}=require('node:crypto');
 const {inventory,requireOK,pending,history,apply,grant,fingerprint}=require('./engine.cjs');
 const profile=require('./baseline.cjs');
 const {git}=require('./engine.cjs');
-const {probe,publish,verify}=require('./integration.cjs');
+const {probe,publish,verify,protection}=require('./integration.cjs');
 const cp=require('node:child_process');
 const {isolated,restoreTest,legacy,previousCheck}=require('./rehearsal.cjs');
 const root=path.join(os.homedir(),'VodaFit-Actualizaciones');
+function access(){
+  if(testingToken&&previewToken)return {testing:testingToken,preview:previewToken};
+  const exe=path.join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe');
+  requireOK(fs.existsSync(exe),'POWERSHELL_7_REQUIRED');
+  const args=['-NoProfile','-File',path.join(__dirname,'access.ps1')];
+  const read=()=>cp.spawnSync(exe,[...args,'read'],{encoding:'utf8',windowsHide:true,timeout:15000});
+  let result=read();
+  if((result.status===2&&process.stdin.isTTY)||process.argv.includes('--configure')){
+    requireOK(cp.spawnSync(exe,[...args,'configure'],{windowsHide:true}).status===0,'SETUP_CANCELLED');
+    result=read();
+  }
+  requireOK(result.status===0,'SETUP_REQUIRED');
+  const stored=JSON.parse(result.stdout);
+  return {testing:testingToken||stored.testing,preview:previewToken||stored.preview};
+}
 function locked(folder,fn){
   fs.mkdirSync(folder,{recursive:true});
   const lock=path.join(folder,'motor.lock');
@@ -37,7 +52,7 @@ async function main(){
   try{
     const id=randomUUID(),out=path.join(root,'ensayos',id);
     fs.mkdirSync(out,{recursive:true});
-    const report={id,mode:'LOCAL_SYNTHETIC',productionAllowed:false,steps:[]};
+    const report={id,mode:'TESTING_PREVIEW',productionAllowed:false,steps:[]};
     function log(step){
       report.steps.push({time:new Date().toISOString(),step});
       fs.appendFileSync(path.join(root,'historial.jsonl'),JSON.stringify({id,...report.steps.at(-1)})+'\n');
@@ -50,6 +65,8 @@ async function main(){
       Object.assign(report,{head,base,changed,excluded,assets,review,migrations:items.map(({id,hash})=>({id,hash}))});
       log('Integridad OK | '+head+' | archivos locales excluidos: '+excluded);
       requireOK(base===profile.base,'PREVIOUS_PROFILE_REQUIRED');
+      await protection();
+      log('GitHub autenticado. PR y verify obligatorios incluso para administradores.');
       isolated((db,create)=>{
         log('PostgreSQL aislado listo. Creando y restaurando respaldo sintetico.');
         const {clone,proof}=restoreTest(db,create,out);
@@ -72,8 +89,10 @@ async function main(){
       });
       log('Ensayo aislado OK. Verificando Testing y controles locales.');
       await probe();
-      report.history=await require('./history.cjs').testingHistory(items,testingToken);
+      const keys=access();
+      report.history=await require('./history.cjs').testingHistory(items,keys.testing);
       log('Historial remoto: '+report.history.status);
+      requireOK(report.history.status==='verified','TESTING_LOGIN_REQUIRED');
       requireOK(!report.history.pending?.length,'REMOTE_MIGRATIONS_PENDING');
       report.testing='auth-and-anonymous-denial';
       for(const name of ['deploy/integration-test','tests-v513-confirmation','tests-v514-start','tests-v514-generator','tests-v514-editor']){
@@ -88,18 +107,19 @@ async function main(){
         const used=path.join(out,'preview.json');
         fs.renameSync(ticket,used);
         const approval=JSON.parse(fs.readFileSync(used,'utf8'));
+        await protection();
         publish({sha:head,base,branch,environment:'preview',restore:true,testing:true,tests:true},approval);
       }
       log('Comprobando GitHub Actions y Vercel Preview.');
       for(let retry=0;;retry++){
-        try{report.preview=await verify(head,branch,previewToken);break}
+        try{report.preview=await verify(head,branch,keys.preview);break}
         catch(e){
           if(retry>=12||!['CI_NOT_GREEN','PREVIEW_REQUIRED','PREVIEW_FAILED'].includes(e.message))throw e;
           await new Promise(resolve=>setTimeout(resolve,10000));
         }
       }
       requireOK(remote()===head&&inventory().review===review,'CHANGED_HEAD');
-      requireOK(report.history.status==='verified','TESTING_LOGIN_REQUIRED');
+      await protection();
       log('Preview verificada. Produccion bloqueada.');
     }catch(e){
       log('DETENIDO: '+(/^[A-Za-z_]+$/.test(e.message)?e.message:'LOCAL_CHECK_FAILED'));

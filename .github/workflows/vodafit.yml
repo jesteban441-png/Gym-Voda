@@ -2,6 +2,9 @@ name: VodaFit candidate
 on:
   push:
     branches: ['codex/**']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
 concurrency:
