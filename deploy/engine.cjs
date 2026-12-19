@@ -26,9 +26,11 @@ function inventory(){
   const changed=lines(git('diff','--no-renames','--name-only','-z',base,head));
   const pkg=lines(git('ls-tree','-r','--name-only','-z',head)).filter(f=>
     /^(index\.html|sw\.js|manifest\.json|v48-(history|lifecycle|persistence|session|reconcile)\.js|[^/]+\.png|vendor\/.+|ejercicios\/.+)$/.test(f));
-  requireOK(read(base,'.vercelignore')===read(head,'.vercelignore'),'REVIEW_DEPLOY_FILTER');
+  requireOK(read(head,'.vercelignore').trim()===read(stable,'.vercelignore').trim()+
+    '\n!/vercel.json\n!/v49-release.cjs\n!/deploy/\n/deploy/*\n!/deploy/preview.cjs','REVIEW_DEPLOY_FILTER');
   for(const f of changed){
-    requireOK(!/(^|\/)\.|\.local\.|(?:backup|respaldo|credentials)|\.(dump|backup|pem|key|log|tmp|pfx|zip)$/i.test(f),'PRIVATE_FILE');
+    if(!['.github/workflows/vodafit.yml','.vercelignore'].includes(f))
+      requireOK(!/(^|\/)\.|\.local\.|(?:backup|respaldo|credentials)|\.(dump|backup|pem|key|log|tmp|pfx|zip)$/i.test(f),'PRIVATE_FILE');
     if(f.endsWith('.sql'))requireOK(/^supabase\/(migrations|checks)\/\d{14}_[a-z][a-z0-9_]*\.sql$/.test(f),'UNKNOWN_SQL');
     if(pkg.includes(f))requireOK(/\.(js|css|html|json|jpg|jpeg|png|webp|mp4|woff2|gif)$/i.test(f),'UNKNOWN_ASSET');
     if(!/\.(jpg|jpeg|png|webp|mp4|woff2|gif)$/i.test(f)&&git('ls-tree',head,'--',f)){

@@ -3,6 +3,9 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {randomUUID}=require('node:crypto');
 const {inventory,requireOK,pending,history,apply,grant,fingerprint}=require('./engine.cjs');
 const profile=require('./baseline.cjs');
+const {git}=require('./engine.cjs');
+const {probe,publish,verify}=require('./integration.cjs');
+const cp=require('node:child_process');
 const {isolated,restoreTest,legacy,previousCheck}=require('./rehearsal.cjs');
 const root=path.join(os.homedir(),'VodaFit-Actualizaciones');
 function locked(folder,fn){
@@ -22,8 +25,11 @@ function consumeReview(folder,review,out){
   requireOK(entry.scope==='isolated-only'&&entry.review===review&&
     Number.isSafeInteger(entry.expires)&&entry.expires>Date.now(),'INVALID_REVIEW');
 }
-function main(){
-  locked(root,()=>{
+async function main(){
+  const lock=path.join(root,'integracion.lock');
+  fs.mkdirSync(root,{recursive:true});
+  const fd=fs.openSync(lock,'wx');
+  try{
     const id=randomUUID(),out=path.join(root,'ensayos',id);
     fs.mkdirSync(out,{recursive:true});
     const report={id,mode:'LOCAL_SYNTHETIC',productionAllowed:false,steps:[]};
@@ -59,15 +65,41 @@ function main(){
         }
         requireOK(inventory().review===review,'CHANGED_HEAD');
       });
-      log('ENSAYO COMPLETADO. Sin publicacion ni acceso a Supabase.');
+      log('Ensayo aislado OK. Verificando Testing y controles locales.');
+      await probe();
+      report.testing='auth-and-anonymous-denial';
+      for(const name of ['deploy/integration-test','tests-v513-confirmation','tests-v514-start','tests-v514-generator','tests-v514-editor']){
+        cp.execFileSync(process.execPath,[name+'.cjs'],{cwd:path.join(__dirname,'..'),stdio:'pipe',timeout:60000});
+      }
+      const branch=git('branch','--show-current').trim();
+      requireOK(/^codex\/[\w.-]+$/.test(branch)&&inventory().review===review,'CHANGED_HEAD');
+      const remote=()=>git('ls-remote','origin','refs/heads/'+branch).split(/\s/)[0];
+      if(remote()!==head){
+        const ticket=path.join(root,'aprobaciones',head+'.preview.json');
+        requireOK(fs.existsSync(ticket),'PREVIEW_APPROVAL_REQUIRED');
+        const used=path.join(out,'preview.json');
+        fs.renameSync(ticket,used);
+        const approval=JSON.parse(fs.readFileSync(used,'utf8'));
+        publish({sha:head,base,branch,environment:'preview',restore:true,testing:true,tests:true},approval);
+      }
+      log('Comprobando GitHub Actions y Vercel Preview.');
+      for(let retry=0;;retry++){
+        try{report.preview=await verify(head,branch);break}
+        catch(e){
+          if(retry>=12||!['CI_NOT_GREEN','PREVIEW_REQUIRED','PREVIEW_FAILED'].includes(e.message))throw e;
+          await new Promise(resolve=>setTimeout(resolve,10000));
+        }
+      }
+      requireOK(remote()===head&&inventory().review===review,'CHANGED_HEAD');
+      log('Preview verificada. Produccion bloqueada.');
     }catch(e){
       log('DETENIDO: '+(/^[A-Za-z_]+$/.test(e.message)?e.message:'LOCAL_CHECK_FAILED'));
       throw e;
     }finally{console.log('Informe: '+path.join(out,'informe.json'))}
-  });
+  }finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
-if(require.main===module)try{main()}catch(e){
+if(require.main===module)main().catch(e=>{
   if(e.code==='EEXIST')console.error('Bloqueo activo. Revisar el proceso antes de reintentar.');
   process.exitCode=1;
-}
+});
 module.exports={locked,consumeReview};
