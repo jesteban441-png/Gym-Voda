@@ -12,8 +12,11 @@ const bootstrap="BEGIN; SET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout
   "CREATE TABLE vf_release.baseline(singleton boolean PRIMARY KEY CHECK(singleton), commit_sha text NOT NULL, checked_at timestamptz DEFAULT now());\n"+
   "INSERT INTO vf_release.baseline(singleton,commit_sha) VALUES(true,'"+stable+"');\n"+
   "CREATE TABLE vf_release.history(id text PRIMARY KEY, hash text NOT NULL CHECK(hash ~ '^[a-f0-9]{64}$'), applied_at timestamptz NOT NULL DEFAULT now(), commit_sha text NOT NULL CHECK(commit_sha ~ '^[a-f0-9]{40}$'));\n"+
+  "ALTER TABLE vf_release.baseline ENABLE ROW LEVEL SECURITY; ALTER TABLE vf_release.history ENABLE ROW LEVEL SECURITY; "+
   "REVOKE ALL ON ALL TABLES IN SCHEMA vf_release FROM PUBLIC,anon,authenticated,service_role; "+
   "DO $$ BEGIN IF EXISTS(SELECT FROM pg_roles WHERE rolname='supabase_read_only_user') THEN "+
+  "CREATE POLICY release_read ON vf_release.baseline FOR SELECT TO supabase_read_only_user USING (true); "+
+  "CREATE POLICY release_read ON vf_release.history FOR SELECT TO supabase_read_only_user USING (true); "+
   "GRANT USAGE ON SCHEMA vf_release TO supabase_read_only_user; "+
   "GRANT SELECT ON vf_release.baseline,vf_release.history TO supabase_read_only_user; "+
   "GRANT EXECUTE ON FUNCTION public.v514_capacidades() TO supabase_read_only_user; END IF; END $$; COMMIT;";

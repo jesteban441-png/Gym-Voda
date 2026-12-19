@@ -40,6 +40,7 @@ function isolated(run){
     }
     const db=create();
     profile.seed(db);
+    db.query('CREATE ROLE supabase_read_only_user NOLOGIN');
     db.query(require('./history.cjs').bootstrap);
     run(db,create);
   }finally{

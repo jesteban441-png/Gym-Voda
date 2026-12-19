@@ -40,6 +40,9 @@ try{
     assert.equal(apply(db,plan,approve(plan),proof),2);
     const {reconcile,inspect}=require('./history.cjs');
     const evidence=JSON.parse(db.query(inspect));
+    assert.deepEqual(JSON.parse(db.query('SET ROLE supabase_read_only_user; '+inspect)),evidence);
+    for(const role of ['anon','authenticated','service_role'])
+      assert.equal(db.query("SELECT has_schema_privilege('"+role+"','vf_release','usage')"),'f');
     assert.deepEqual(reconcile(evidence,plan.items),[]);
     assert.throws(()=>reconcile({...evidence,verified:false},plan.items),/BASELINE_UNVERIFIED/);
     assert.equal(legacy(db),original);
