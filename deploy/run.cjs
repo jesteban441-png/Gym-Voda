@@ -9,7 +9,7 @@ const {randomUUID}=require('node:crypto');
 const {inventory,requireOK,pending,history,apply,grant,fingerprint}=require('./engine.cjs');
 const profile=require('./baseline.cjs');
 const {git}=require('./engine.cjs');
-const {probe,publish,verify,protection}=require('./integration.cjs');
+const {probe,publish,verify,protection,verifyStable}=require('./integration.cjs');
 const cp=require('node:child_process');
 const {isolated,restoreTest,legacy,previousCheck}=require('./rehearsal.cjs');
 const root=path.join(os.homedir(),'VodaFit-Actualizaciones');
@@ -66,6 +66,7 @@ async function main(){
       log('Integridad OK | '+head+' | archivos locales excluidos: '+excluded);
       requireOK(base===profile.base,'PREVIOUS_PROFILE_REQUIRED');
       await protection();
+      report.stableWeb=await verifyStable(base);
       log('GitHub autenticado. PR y verify obligatorios incluso para administradores.');
       isolated((db,create)=>{
         log('PostgreSQL aislado listo. Creando y restaurando respaldo sintetico.');
@@ -108,8 +109,11 @@ async function main(){
         fs.renameSync(ticket,used);
         const approval=JSON.parse(fs.readFileSync(used,'utf8'));
         await protection();
+        report.phase='PUSH_REQUESTED';
+        log('Autorizacion de Preview consumida para '+head);
         publish({sha:head,base,branch,environment:'preview',restore:true,testing:true,tests:true},approval);
       }
+      report.phase='REMOTE_BRANCH_PENDING_VERIFICATION';
       log('Comprobando GitHub Actions y Vercel Preview.');
       for(let retry=0;;retry++){
         try{report.preview=await verify(head,branch,keys.preview);break}
@@ -120,6 +124,8 @@ async function main(){
       }
       requireOK(remote()===head&&inventory().review===review,'CHANGED_HEAD');
       await protection();
+      await verifyStable(base);
+      report.phase='PREVIEW_VERIFIED';
       log('Preview verificada. Produccion bloqueada.');
     }catch(e){
       log('DETENIDO: '+(/^[A-Za-z_]+$/.test(e.message)?e.message:'LOCAL_CHECK_FAILED'));

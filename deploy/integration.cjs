@@ -1,6 +1,17 @@
 'use strict';
 const {get,check,probe,shell}=require('./preview.cjs');
-const {git,digest}=require('./engine.cjs');
+const {git,digest,read}=require('./engine.cjs');
+const canonical=text=>digest(text.replace(/\r\n/g,'\n'));
+async function verifyStable(base){
+  const hashes={};
+  for(const file of ['index.html','sw.js','v48-lifecycle.js']){
+    const r=await get('https://gym-voda.vercel.app/'+file,{'Cache-Control':'no-cache'});
+    check(r.ok,'PRODUCTION_READ_FAILED');
+    hashes[file]=canonical(await r.text());
+    check(hashes[file]===canonical(read(base,file)),'PRODUCTION_WEB_DRIFT');
+  }
+  return hashes;
+}
 const repo='jesteban441-png/Gym-Voda';
 let githubToken;
 function githubSession(){
@@ -39,7 +50,12 @@ function gate(plan,approval){
 function publish(plan,approval){
   const ref=gate({...plan,head:git('rev-parse','HEAD').trim(),
     main:git('ls-remote','origin','refs/heads/main').split(/\s/)[0]},approval);
-  git('push','origin',ref);
+  try{git('push','origin',ref)}catch{
+    let remote;
+    try{remote=git('ls-remote','origin','refs/heads/'+plan.branch).split(/\s/)[0]}
+    catch{throw Error('PUSH_UNKNOWN_STOP')}
+    throw Error(remote===plan.sha?'PUSH_CONFIRMED_RESPONSE_LOST_STOP':'PUSH_FAILED_STOP');
+  }
 }
 async function verify(sha,branch,previewToken){
   const query='?head_sha='+sha+'&event=push&branch='+encodeURIComponent(branch);
@@ -73,4 +89,4 @@ async function verify(sha,branch,previewToken){
   }
   return {run:run.id,deployment:preview.id,origin:url.origin};
 }
-module.exports={gate,publish,verify,probe,protection,validateProtection};
+module.exports={gate,publish,verify,probe,protection,validateProtection,verifyStable};

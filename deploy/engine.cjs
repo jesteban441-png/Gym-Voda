@@ -111,9 +111,15 @@ function apply(db,plan,authorize,proof){
   try{db.query(statement)}catch{
     let current;
     try{current=history(db)}catch{throw Error('COMMIT_UNKNOWN_STOP')}
-    throw Error(JSON.stringify(current)===JSON.stringify(before)?'FAILED_UNCHANGED':'HISTORY_CHANGED_STOP');
+    if(JSON.stringify(current)===JSON.stringify(before))throw Error('FAILED_UNCHANGED');
+    if(current.length===plan.items.length&&todo.every((m,i)=>{
+      const row=current[before.length+i];
+      return row?.id===m.id&&row.hash===m.hash&&row.commit_sha===plan.head;
+    }))throw Error('COMMITTED_RESPONSE_LOST_STOP');
+    throw Error('HISTORY_CHANGED_STOP');
   }
-  requireOK(!pending(plan.items,history(db)).length,'POSTCOMMIT_STOP');
+  try{requireOK(!pending(plan.items,history(db)).length,'POSTCOMMIT_STOP')}
+  catch{throw Error('POSTCOMMIT_VERIFICATION_FAILED_STOP')}
   return todo.length;
 }
 module.exports={stable,read,git,inventory,backup,migration,history,pending,apply,grant,fingerprint,digest,requireOK};

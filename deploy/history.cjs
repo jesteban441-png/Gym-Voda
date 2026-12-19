@@ -27,15 +27,28 @@ function reconcile(snapshot,items){
   requireOK(snapshot.rows.every(r=>/^[0-9a-f]{40}$/.test(r.commit_sha)&&Number.isFinite(Date.parse(r.applied_at))),'INVALID_HISTORY');
   return pending(items,snapshot.rows).map(x=>x.id);
 }
-// Only a fixed read-only query. No SQL supplied by the candidate is sent to Testing.
+// Snapshot captured independently on both projects for the stable release.
+// It does not replace a fresh production-side check at promotion time.
+const stableSignature='47d2c690cb2e8205658f8a1bef7c948bae61acf40288c2fc99c170f3a22b0ec3';
+const surface=String.raw`WITH surface AS (
+ SELECT 'column:'||table_name||':'||column_name||':'||udt_name||':'||is_nullable AS item FROM information_schema.columns WHERE table_schema='public' AND table_name in ('profiles','rutinas','entrenos','registros','peso_corporal','sesiones_v48_control','sesiones_planes')
+ UNION ALL SELECT 'rpc:'||p.oid::regprocedure::text||':'||p.prosecdef::text||':'||replace(p.prosrc,E'\r\n',E'\n') FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND (left(proname,4)='v48_' OR proname='v514_capacidades')
+ UNION ALL SELECT 'rls:'||tablename||':'||policyname||':'||cmd||':'||roles::text||':'||coalesce(qual,'')||':'||coalesce(with_check,'') FROM pg_policies WHERE schemaname='public'
+) SELECT encode(sha256(convert_to(string_agg(item,E'\n' ORDER BY item COLLATE "C"),'UTF8')),'hex') as signature, count(*) as items FROM surface`;
+function compareSurface(row){
+  requireOK(row?.signature===stableSignature&&Number(row.items)===86,'SCHEMA_DRIFT');
+  return row.signature;
+}
+// Only fixed read-only queries. No migration supplied by the candidate is sent to Testing.
 async function testingHistory(items,token){
   if(!token)return {status:'TESTING_LOGIN_REQUIRED'};
   const r=await fetch('https://api.supabase.com/v1/projects/'+ref+'/database/query/read-only',{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify({query:inspect+' AS evidence'})});
+    body:JSON.stringify({query:inspect+' AS evidence, s.* FROM ('+surface+') s'})});
+  requireOK(![401,403].includes(r.status),'TESTING_AUTH_REQUIRED');
   requireOK(r.ok,'TESTING_HISTORY_UNAVAILABLE');
   const rows=await r.json();
-  return {status:'verified',pending:reconcile(rows[0]?.evidence,items)};
+  return {status:'verified',schema:compareSurface(rows[0]),pending:reconcile(rows[0]?.evidence,items)};
 }
-module.exports={bootstrap,inspect,reconcile,testingHistory};
+module.exports={bootstrap,inspect,reconcile,testingHistory,compareSurface,surface};
