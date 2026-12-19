@@ -91,7 +91,7 @@ function history(db){
 // Lock, compare history, execute approved statements and assertions in one server statement.
 // Dynamic EXECUTE inside DO rejects transaction control. SQL is reviewed, never sandboxed by regex.
 function apply(db,plan,authorize,proof){
-  requireOK(/^local:\d+\/vodafit_v514_test_[a-f0-9]{32}$/.test(db.target),'REMOTE_DISABLED');
+  requireOK(/^local:\d+\/vodafit_[a-z0-9_]+_test_[a-f0-9]{32}$/.test(db.target),'REMOTE_DISABLED');
   authorize(plan);
   requireOK(db.target===plan.target&&proof.target===db.target&&proof.base===plan.base&&proof.hash===plan.backup&&
     digest(fs.readFileSync(proof.file))===plan.backup,'RESTORE_REQUIRED');

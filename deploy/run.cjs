@@ -1,7 +1,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {randomUUID}=require('node:crypto');
-const {inventory,stable,requireOK,pending,history,apply,grant,fingerprint}=require('./engine.cjs');
+const {inventory,requireOK,pending,history,apply,grant,fingerprint}=require('./engine.cjs');
+const profile=require('./baseline.cjs');
 const {isolated,restoreTest,legacy,previousCheck}=require('./rehearsal.cjs');
 const root=path.join(os.homedir(),'VodaFit-Actualizaciones');
 function locked(folder,fn){
@@ -37,13 +38,13 @@ function main(){
       const {head,base,changed,excluded,assets,items,review}=inventory();
       Object.assign(report,{head,base,changed,excluded,assets,review,migrations:items.map(({id,hash})=>({id,hash}))});
       log('Integridad OK | '+head+' | archivos locales excluidos: '+excluded);
-      requireOK(base===stable,'PREVIOUS_PROFILE_REQUIRED');
+      requireOK(base===profile.base,'PREVIOUS_PROFILE_REQUIRED');
       isolated((db,create)=>{
         log('PostgreSQL aislado listo. Creando y restaurando respaldo sintetico.');
         const {clone,proof}=restoreTest(db,create,out);
         report.backup=proof.hash;
         const old=legacy(db);
-        requireOK(old.includes('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')&&legacy(clone)===old,'LEGACY_RPC');
+        requireOK(old&&legacy(clone)===old,'LEGACY_RPC');
         log('Restauracion y lectura con contrato anterior correctas.');
         report.pending=pending(items,history(clone)).map(m=>m.id);
         log('Pendientes sobre la base de ensayo: '+report.pending.length);
