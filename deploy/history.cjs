@@ -1,0 +1,38 @@
+'use strict';
+// Explicit bootstrap only. No remote caller runs this DDL automatically.
+const {pending,requireOK,stable}=require('./engine.cjs');
+const ref='ittogcejkhonwnnjriot';
+const baseline="public.v514_capacidades() = '{\"version\":1,\"persistencia_v514\":true}'::jsonb"+
+  " AND has_function_privilege('authenticated','public.v514_capacidades()','EXECUTE')"+
+  " AND NOT has_function_privilege('anon','public.v514_capacidades()','EXECUTE')"+
+  " AND EXISTS (SELECT FROM pg_policies WHERE schemaname='public' AND tablename='sesiones_planes' AND policyname='planes_owner_read')";
+const bootstrap="BEGIN; SET LOCAL lock_timeout='5s'; SET LOCAL statement_timeout='20s';\n"+
+  "DO $$ BEGIN IF ("+baseline+") IS NOT TRUE THEN RAISE EXCEPTION 'BASELINE_UNVERIFIED'; END IF; END $$;\n"+
+  "CREATE SCHEMA vf_release; REVOKE ALL ON SCHEMA vf_release FROM PUBLIC,anon,authenticated,service_role;\n"+
+  "CREATE TABLE vf_release.baseline(singleton boolean PRIMARY KEY CHECK(singleton), commit_sha text NOT NULL, checked_at timestamptz DEFAULT now());\n"+
+  "INSERT INTO vf_release.baseline(singleton,commit_sha) VALUES(true,'"+stable+"');\n"+
+  "CREATE TABLE vf_release.history(id text PRIMARY KEY, hash text NOT NULL CHECK(hash ~ '^[a-f0-9]{64}$'), applied_at timestamptz NOT NULL DEFAULT now(), commit_sha text NOT NULL CHECK(commit_sha ~ '^[a-f0-9]{40}$'));\n"+
+  "REVOKE ALL ON ALL TABLES IN SCHEMA vf_release FROM PUBLIC,anon,authenticated,service_role; "+
+  "DO $$ BEGIN IF EXISTS(SELECT FROM pg_roles WHERE rolname='supabase_read_only_user') THEN "+
+  "GRANT USAGE ON SCHEMA vf_release TO supabase_read_only_user; "+
+  "GRANT SELECT ON vf_release.baseline,vf_release.history TO supabase_read_only_user; "+
+  "GRANT EXECUTE ON FUNCTION public.v514_capacidades() TO supabase_read_only_user; END IF; END $$; COMMIT;";
+const inspect="SELECT json_build_object('baseline',(SELECT commit_sha FROM vf_release.baseline WHERE singleton),"+
+  "'verified',("+baseline+"),'rows',(SELECT coalesce(json_agg(h ORDER BY id),'[]') FROM vf_release.history h))";
+function reconcile(snapshot,items){
+  requireOK(snapshot?.baseline===stable&&snapshot.verified===true&&Array.isArray(snapshot.rows),'BASELINE_UNVERIFIED');
+  requireOK(snapshot.rows.every(r=>/^[0-9a-f]{40}$/.test(r.commit_sha)&&Number.isFinite(Date.parse(r.applied_at))),'INVALID_HISTORY');
+  return pending(items,snapshot.rows).map(x=>x.id);
+}
+// Only a fixed read-only query. No SQL supplied by the candidate is sent to Testing.
+async function testingHistory(items,token){
+  if(!token)return {status:'TESTING_LOGIN_REQUIRED'};
+  const r=await fetch('https://api.supabase.com/v1/projects/'+ref+'/database/query/read-only',{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({query:inspect+' AS evidence'})});
+  requireOK(r.ok,'TESTING_HISTORY_UNAVAILABLE');
+  const rows=await r.json();
+  return {status:'verified',pending:reconcile(rows[0]?.evidence,items)};
+}
+module.exports={bootstrap,inspect,reconcile,testingHistory};

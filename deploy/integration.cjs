@@ -19,7 +19,7 @@ function publish(plan,approval){
     main:git('ls-remote','origin','refs/heads/main').split(/\s/)[0]},approval);
   git('push','origin',ref);
 }
-async function verify(sha,branch){
+async function verify(sha,branch,previewToken){
   const query='?head_sha='+sha+'&event=push&branch='+encodeURIComponent(branch);
   const runs=(await api('actions/runs'+query)).workflow_runs;
   const run=runs.find(x=>x.path==='.github/workflows/vodafit.yml'&&x.head_sha===sha&&x.head_branch===branch&&x.head_repository?.full_name===repo);
@@ -34,11 +34,17 @@ async function verify(sha,branch){
   check(status?.state==='success'&&status.creator.login==='vercel[bot]','PREVIEW_FAILED');
   const url=new URL(status.environment_url);
   check(/^https:\/\/gym-voda-[a-z0-9-]+-mi-cartera1\.vercel\.app$/.test(url.origin),'PREVIEW_ORIGIN');
-  const revision=await get(url.origin+'/revision.txt');
+  async function asset(file){
+    const headers=previewToken?{'x-vercel-protection-bypass':previewToken}:{};
+    const r=await fetch(url.origin+'/'+file,{headers,redirect:'manual',signal:AbortSignal.timeout(15000)});
+    check(![301,302,303,307,308,401,403].includes(r.status),'VERCEL_AUTH_REQUIRED');
+    return r;
+  }
+  const revision=await asset('revision.txt');
   check(revision.ok&&(await revision.text()).trim()===sha,'PREVIEW_PROTECTED_OR_STALE');
   const expected=await shell(f=>require('node:child_process').execFileSync('git',['show',sha+':'+f.replace(/^\.\//,'')],{cwd:__dirname+'/..',maxBuffer:16000000}));
   for(const [file,bytes] of [['index.html',expected.html],['sw.js',expected.sw]]){
-    const r=await get(url.origin+'/'+file);
+    const r=await asset(file);
     check(r.ok&&digest((await r.text()).replace(/\r\n/g,'\n'))===digest(bytes.replace(/\r\n/g,'\n')),'PREVIEW_MISMATCH');
   }
   return {run:run.id,deployment:preview.id,origin:url.origin};

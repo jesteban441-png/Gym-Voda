@@ -40,7 +40,7 @@ function isolated(run){
     }
     const db=create();
     profile.seed(db);
-    db.query('CREATE SCHEMA vf_release; REVOKE ALL ON SCHEMA vf_release FROM PUBLIC; CREATE TABLE vf_release.history(id text primary key,hash text not null)');
+    db.query(require('./history.cjs').bootstrap);
     run(db,create);
   }finally{
     if(fs.existsSync(pw))fs.unlinkSync(pw);

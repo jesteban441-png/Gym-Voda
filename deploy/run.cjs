@@ -1,4 +1,9 @@
 'use strict';
+// Consume optional process-only credentials before launching Git, tests or PostgreSQL.
+const testingToken=process.env.VF_TESTING_READ_TOKEN;
+const previewToken=process.env.VF_PREVIEW_AUTOMATION;
+delete process.env.VF_TESTING_READ_TOKEN;
+delete process.env.VF_PREVIEW_AUTOMATION;
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {randomUUID}=require('node:crypto');
 const {inventory,requireOK,pending,history,apply,grant,fingerprint}=require('./engine.cjs');
@@ -67,6 +72,9 @@ async function main(){
       });
       log('Ensayo aislado OK. Verificando Testing y controles locales.');
       await probe();
+      report.history=await require('./history.cjs').testingHistory(items,testingToken);
+      log('Historial remoto: '+report.history.status);
+      requireOK(!report.history.pending?.length,'REMOTE_MIGRATIONS_PENDING');
       report.testing='auth-and-anonymous-denial';
       for(const name of ['deploy/integration-test','tests-v513-confirmation','tests-v514-start','tests-v514-generator','tests-v514-editor']){
         cp.execFileSync(process.execPath,[name+'.cjs'],{cwd:path.join(__dirname,'..'),stdio:'pipe',timeout:60000});
@@ -84,13 +92,14 @@ async function main(){
       }
       log('Comprobando GitHub Actions y Vercel Preview.');
       for(let retry=0;;retry++){
-        try{report.preview=await verify(head,branch);break}
+        try{report.preview=await verify(head,branch,previewToken);break}
         catch(e){
           if(retry>=12||!['CI_NOT_GREEN','PREVIEW_REQUIRED','PREVIEW_FAILED'].includes(e.message))throw e;
           await new Promise(resolve=>setTimeout(resolve,10000));
         }
       }
       requireOK(remote()===head&&inventory().review===review,'CHANGED_HEAD');
+      requireOK(report.history.status==='verified','TESTING_LOGIN_REQUIRED');
       log('Preview verificada. Produccion bloqueada.');
     }catch(e){
       log('DETENIDO: '+(/^[A-Za-z_]+$/.test(e.message)?e.message:'LOCAL_CHECK_FAILED'));

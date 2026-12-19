@@ -106,7 +106,7 @@ function apply(db,plan,authorize,proof){
     "PERFORM set_config('lock_timeout','5s',true); LOCK TABLE vf_release.history IN EXCLUSIVE MODE;\n"+
     "IF ("+historySQL+")::jsonb <> "+literal(JSON.stringify(before))+"::jsonb THEN RAISE EXCEPTION 'HISTORY_CHANGED'; END IF;\n"+
     todo.map(m=>'EXECUTE '+literal(m.sql)+';\n'+verify(m.check)+
-      'INSERT INTO vf_release.history(id,hash) VALUES('+literal(m.id)+','+literal(m.hash)+');\n').join('')+
+      'INSERT INTO vf_release.history(id,hash,commit_sha) VALUES('+literal(m.id)+','+literal(m.hash)+','+literal(plan.head)+');\n').join('')+
     verify(plan.previousCheck)+'END '+block;
   try{db.query(statement)}catch{
     let current;

@@ -38,6 +38,10 @@ try{
       assert.equal(db.query("select to_regclass('vf_release.probe') is null"),'t');
     }
     assert.equal(apply(db,plan,approve(plan),proof),2);
+    const {reconcile,inspect}=require('./history.cjs');
+    const evidence=JSON.parse(db.query(inspect));
+    assert.deepEqual(reconcile(evidence,plan.items),[]);
+    assert.throws(()=>reconcile({...evidence,verified:false},plan.items),/BASELINE_UNVERIFIED/);
     assert.equal(legacy(db),original);
     assert.equal(apply(db,plan,approve(plan),proof),0);
     assert.throws(()=>pending([second,first],[]),/ORDER/);
