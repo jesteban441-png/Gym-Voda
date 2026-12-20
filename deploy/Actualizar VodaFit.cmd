@@ -11,7 +11,9 @@ if not exist "%VF_ROOT%\deploy\run.cjs" (
 set "NODE_OPTIONS="
 set "GIT_TERMINAL_PROMPT=0"
 set "GCM_INTERACTIVE=Never"
-if /i "%~1"=="--configure" (
+if /i "%~1"=="--prepare" (
+  node "%VF_ROOT%\deploy\run.cjs" --prepare
+) else if /i "%~1"=="--configure" (
   node "%VF_ROOT%\deploy\run.cjs" --configure
 ) else (
   node "%VF_ROOT%\deploy\run.cjs"

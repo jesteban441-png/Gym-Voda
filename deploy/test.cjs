@@ -67,6 +67,19 @@ try{
     assert.equal(db.query('select array_agg(n order by n) from vf_release.probe'),'{1,2,3}');
     assert.equal(legacy(db),original);
     assert.equal(history(source).length,0);
+    const {adoption,query}=require('./preflight.cjs');
+    source.query('DROP SCHEMA vf_release CASCADE');
+    assert.throws(()=>source.query(adoption),/psql_FAILED/);
+    assert.equal(source.query("SELECT to_regnamespace('vf_release') IS NULL"),'t');
+    const local=JSON.parse(source.query('SELECT row_to_json(s) FROM ('+query+') s'));
+    const fixtureSQL=adoption.replace(require('./history.cjs').stableSignature,local.signature)
+      .replace(require('./preflight.cjs').expected,local.extended)
+      .replace('items=86','items='+local.items).replace('total=198','total='+local.total);
+    source.query(fixtureSQL);
+    assert.deepEqual(history(source),[]);
+    assert.throws(()=>source.query(fixtureSQL),/psql_FAILED/);
+    assert.equal(legacy(source),original);
+    console.log('PASS adoption guarded, fixture baseline, repeat refused');
     fs.truncateSync(proof.file,Math.floor(fs.statSync(proof.file).size/2));
     assert.throws(()=>apply(db,third,approve(third),proof),/RESTORE_REQUIRED/);
     assert.throws(()=>db.tool('pg_restore',['--exit-on-error','--file=NUL',proof.file]),/pg_restore_FAILED/);

@@ -2,6 +2,8 @@
 // Consume optional process-only credentials before launching Git, tests or PostgreSQL.
 const testingToken=process.env.VF_TESTING_READ_TOKEN;
 const previewToken=process.env.VF_PREVIEW_AUTOMATION;
+const productionRead=process.env.VF_PRODUCTION_READ_TOKEN;
+delete process.env.VF_PRODUCTION_READ_TOKEN;
 delete process.env.VF_TESTING_READ_TOKEN;
 delete process.env.VF_PREVIEW_AUTOMATION;
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
@@ -95,6 +97,10 @@ async function main(){
       log('Historial remoto: '+report.history.status);
       requireOK(report.history.status==='verified','TESTING_LOGIN_REQUIRED');
       requireOK(!report.history.pending?.length,'REMOTE_MIGRATIONS_PENDING');
+      if(process.argv.includes('--prepare')){
+        report.schema=await require('./preflight.cjs').live({testing:keys.testing,production:productionRead},items);
+        log('Esquemas en vivo verificados. Sin escritura.');
+      }
       report.testing='auth-and-anonymous-denial';
       for(const name of ['deploy/integration-test','tests-v513-confirmation','tests-v514-start','tests-v514-generator','tests-v514-editor']){
         cp.execFileSync(process.execPath,[name+'.cjs'],{cwd:path.join(__dirname,'..'),stdio:'pipe',timeout:60000});
@@ -126,9 +132,24 @@ async function main(){
       await protection();
       await verifyStable(base);
       report.phase='PREVIEW_VERIFIED';
+      if(process.argv.includes('--prepare')){
+        const release=require('./release.cjs');
+        report.pr=await release.pull(head,branch);
+        report.bundle=release.bundle(head);
+        log('PR y paquete revisados. Sin autorizacion de produccion.');
+      }
       log('Preview verificada. Produccion bloqueada.');
     }catch(e){
       log('DETENIDO: '+(/^[A-Za-z_]+$/.test(e.message)?e.message:'LOCAL_CHECK_FAILED'));
+      const advice={
+        TESTING_AUTH_REQUIRED:'Renovar acceso de lectura de Testing con --configure.',
+        VERCEL_AUTH_REQUIRED:'Renovar acceso de automatizacion de Preview con --configure.',
+        PRODUCTION_READ_AUTH_REQUIRED:'Falta acceso independiente de solo lectura a produccion o fue rechazado. Renovarlo en Supabase.',
+        GITHUB_PERMISSION_REQUIRED:'Revalidar GitHub en Git Credential Manager y revisar permisos.',
+        GITHUB_LOGIN_REQUIRED:'Iniciar sesion en Git Credential Manager.',
+        SETUP_REQUIRED:'Renovar accesos cifrados con --configure.'
+      };
+      if(Object.hasOwn(advice,e.message))log(advice[e.message]);
       throw e;
     }finally{console.log('Informe: '+path.join(out,'informe.json'))}
   }finally{fs.closeSync(fd);fs.unlinkSync(lock)}

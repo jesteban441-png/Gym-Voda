@@ -51,4 +51,4 @@ async function testingHistory(items,token){
   const rows=await r.json();
   return {status:'verified',schema:compareSurface(rows[0]),pending:reconcile(rows[0]?.evidence,items)};
 }
-module.exports={bootstrap,inspect,reconcile,testingHistory,compareSurface,surface};
+module.exports={bootstrap,inspect,reconcile,testingHistory,compareSurface,surface,baseline,stableSignature};

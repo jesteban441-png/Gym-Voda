@@ -24,6 +24,7 @@ jobs:
           node supabase/v514/static-check.cjs
           node supabase/v514/seal-capability.cjs --check
           node deploy/integration-test.cjs
+          node deploy/release-test.cjs
       - name: Pruebas de la aplicacion
         run: |
           node tests-v513-confirmation.cjs

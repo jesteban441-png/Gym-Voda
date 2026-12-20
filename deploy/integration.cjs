@@ -89,4 +89,4 @@ async function verify(sha,branch,previewToken){
   }
   return {run:run.id,deployment:preview.id,origin:url.origin};
 }
-module.exports={gate,publish,verify,probe,protection,validateProtection,verifyStable};
+module.exports={gate,publish,verify,probe,protection,validateProtection,verifyStable,api,repo};
