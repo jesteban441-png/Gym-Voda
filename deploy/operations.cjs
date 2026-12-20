@@ -5,7 +5,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=r
 const {git,stable,requireOK:check,digest,backup}=require('./engine.cjs');
 const {adoption,live,production}=require('./preflight.cjs');
 const {bundle,verifyCopy,verifyPublished}=require('./release.cjs');
-const {api,protection,verifyStable,verify}=require('./integration.cjs');
+const {protection,verifyStable,verify}=require('./integration.cjs');
+const {original,recoveryPlan,verifyMerge}=require('./postmerge.cjs');
 const domain='gym-voda.vercel.app',scope='mi-cartera1',projectName='gym-voda';
 function command(binary,args,cwd,env,input,code){
   const r=cp.spawnSync(binary,args,{cwd,env,input,encoding:'utf8',stdio:'pipe',windowsHide:true,timeout:360000,maxBuffer:16000000});
@@ -100,24 +101,20 @@ function commandBytes(cli,args,cwd,env){
   const r=cp.spawnSync(process.execPath,[cli,...args],{cwd,env,stdio:'pipe',timeout:60000,maxBuffer:32000000,windowsHide:true});
   check(r.status===0,'STAGED_UNAVAILABLE');return r.stdout;
 }
-async function mergedCandidate(keys){
+async function mergedCandidate(keys,recovery){
   await protection();
-  const pr=await api('pulls/3');
-  check(pr.merged===true&&pr.base.ref==='main'&&pr.head.ref==='codex/v51.5'&&
-    pr.head.repo.full_name==='jesteban441-png/Gym-Voda'&&pr.base.repo.full_name===pr.head.repo.full_name,'PR_REQUIRED');
-  const sha=pr.merge_commit_sha,head=pr.head.sha;
-  check(/^[a-f0-9]{40}$/.test(sha)&&git('ls-remote','origin','refs/heads/main').split(/\s/)[0]===sha&&
+  // The protected recovery merge supplies the executor only. The approved
+  // release, its challenge and its revision marker remain the original merge.
+  const sha=recovery.merge;
+  check(git('ls-remote','origin','refs/heads/main').split(/\s/)[0]===sha&&
     git('rev-parse','HEAD').trim()===sha&&!git('status','--porcelain','-uno').trim(),'MAIN_MOVED');
-  const parents=git('show','-s','--format=%P',sha).trim().split(' ');
-  const tree=git('rev-parse',sha+'^{tree}').trim();
-  check(parents.join(' ')===stable+' '+head&&tree===git('rev-parse',head+'^{tree}').trim()&&
-    !git('ls-tree','-r',sha,'supabase/migrations','supabase/checks'),'UNREVIEWED_CHANGE');
-  const [run]=(await api('actions/workflows/vodafit.yml/runs?event=pull_request&head_sha='+head)).workflow_runs;
-  check(run?.head_sha===head&&run.status==='completed'&&run.conclusion==='success'&&
-    run.pull_requests.some(p=>p.number===3&&p.base.sha===stable&&p.head.sha===head),'PR_CHECK_REQUIRED');
-  await verify(head,pr.head.ref,keys.preview);
+  check(!git('ls-tree','-r',sha,'supabase/migrations','supabase/checks'),'UNREVIEWED_CHANGE');
+  const candidate=await verifyMerge(original);
+  await verifyMerge(recovery);
+  await verify(original.head,original.branch,keys.preview);
+  await verify(recovery.head,recovery.branch,keys.preview);
   await verifyStable(stable);
-  return {merged:{sha,parents,tree},pr:{number:3,head,base:stable,draft:false,run:run.id}};
+  return candidate;
 }
 function consumePermit(root,permit,head,merge){
   check(permit?.scope==='activate-pr-3'&&permit.project===production&&permit.domain===domain&&
@@ -130,16 +127,16 @@ function consumePermit(root,permit,head,merge){
 }
 async function launch(){
   const root=path.join(os.homedir(),'VodaFit-Actualizaciones');
-  const file=path.join(root,'aprobaciones','activation-3.dpapi');
+  const file=path.join(root,'aprobaciones','activation-3-recovery.dpapi');
   check(process.platform==='win32'&&fs.existsSync(file),'PRODUCTION_DISABLED');
   check(!fs.existsSync(path.join(root,'unresolved.json'))&&!fs.existsSync(path.join(root,'integracion.lock')),
     'RECONCILIATION_REQUIRED');
-  const merge=git('rev-parse','HEAD').trim();
-  const [base,head,...other]=git('show','-s','--format=%P',merge).trim().split(' ');
-  check(base===stable&&head&&!other.length&&!git('status','--porcelain','-uno').trim(),'MERGE_CHANGED');
+  const {head,merge}=original;
   const permit=JSON.parse(command(path.join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe'),
-    ['-NoProfile','-Command',"[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('activation-3.dpapi'),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))"],
+    ['-NoProfile','-Command',"[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('activation-3-recovery.dpapi'),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))"],
     path.dirname(file),process.env,null,'PRODUCTION_DISABLED'));
+  const recovery=recoveryPlan(permit.recovery);
+  check(git('rev-parse','HEAD').trim()===recovery.merge&&!git('status','--porcelain','-uno').trim(),'MERGE_CHANGED');
   consumePermit(root,permit,head,merge);
   const dir=fs.mkdtempSync(path.join(root,'release-'));
   const web=path.join(dir,'web');
@@ -153,7 +150,7 @@ async function launch(){
   let db,copy,start;
   return require('./execute.cjs').cycle({...vc,
     async candidate(){
-      const c=await mergedCandidate(keys);
+      const c=await mergedCandidate(keys,recovery);
       check(c.merged.sha===merge&&c.pr.head===head&&permit.expires>Date.now(),'PERMIT_CHANGED');
       return {...c,project:vc.project,build:bundle(c.merged.sha,output)};
     },
@@ -167,7 +164,7 @@ async function launch(){
     async recheck(plan){
       check(permit.expires>Date.now(),'EXPIRED');
       check(verifyCopy(db,copy.file,start)===plan.backup,'DUMP_CHANGED');
-      const c=await mergedCandidate(keys);
+      const c=await mergedCandidate(keys,recovery);
       check(c.pr.run===plan.pr.run&&c.merged.sha===plan.merged.sha,'REF_MOVED');
       checkOutput(output,plan.build);
       return true;

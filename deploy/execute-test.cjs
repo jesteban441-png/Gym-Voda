@@ -1,17 +1,18 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {execute,simulate}=require('./execute.cjs');
+const {simulate}=require('./execute.cjs');
+require('./postmerge-test.cjs');
 const {digest,git,stable,backup}=require('./engine.cjs');
 const {adoption,production,expected}=require('./preflight.cjs');
 const {verifyCopy,bundle}=require('./release.cjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vf-simulation-'));
 async function tests(){
-  if(!fs.existsSync(path.join(os.homedir(),'VodaFit-Actualizaciones','aprobaciones','activation-3.dpapi')))
-    await assert.rejects(execute(),/PRODUCTION_DISABLED/);
+  // Never call the real launcher from tests, even if a local permit exists.
   const head=git('rev-parse','HEAD').trim(),tree=git('rev-parse',head+'^{tree}').trim();
   const sha=git('commit-tree',tree,'-p',stable,'-p',head,'-m','disposable test').trim();
   const build=bundle(sha,path.join(dir,'output'));
   const {consumePermit,checkLink,checkOutput}=require('./operations.cjs');
+  assert.throws(()=>consumePermit(dir,null,head,sha),/PRODUCTION_DISABLED/);
   const permit={scope:'activate-pr-3',project:production,domain:'gym-voda.vercel.app',head,
     merge:sha,base:stable,sqlHash:digest(adoption),expires:Date.now()+60000};
   for(const bad of [{head:stable},{merge:head},{domain:'example.com'},{project:'testing'},{expires:0},{sqlHash:''}])
