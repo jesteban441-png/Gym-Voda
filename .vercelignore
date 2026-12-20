@@ -20,3 +20,8 @@
 /ejercicios/anatomia/curl-biceps-anatomia.jpeg
 /ejercicios/anatomia/curl-inclinado-anatomia.jpeg
 /ejercicios/anatomia/plancha-anatomia.png
+!/vercel.json
+!/v49-release.cjs
+!/deploy/
+/deploy/*
+!/deploy/preview.cjs

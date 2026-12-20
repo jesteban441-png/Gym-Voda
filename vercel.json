@@ -1,0 +1,5 @@
+{
+  "git": { "deploymentEnabled": { "main": false } },
+  "buildCommand": "node deploy/preview.cjs",
+  "outputDirectory": "vf-preview"
+}

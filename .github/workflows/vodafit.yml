@@ -1,0 +1,37 @@
+name: VodaFit candidate
+on:
+  push:
+    branches: ['codex/**']
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: vodafit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Integridad y controles de publicacion
+        run: |
+          node v49-release.cjs
+          node supabase/v514/static-check.cjs
+          node supabase/v514/seal-capability.cjs --check
+          node deploy/integration-test.cjs
+          node deploy/release-test.cjs
+          GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid node deploy/execute-test.cjs
+      - name: Pruebas de la aplicacion
+        run: |
+          node tests-v513-confirmation.cjs
+          node tests-v514-start.cjs
+          node tests-v514-editor.cjs
+          node tests-v514-generator.cjs
+      - name: Supabase Testing sin escritura
+        run: node deploy/preview.cjs --probe
