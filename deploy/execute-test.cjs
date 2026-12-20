@@ -6,13 +6,36 @@ const {adoption,production,expected}=require('./preflight.cjs');
 const {verifyCopy,bundle}=require('./release.cjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vf-simulation-'));
 async function tests(){
-  await assert.rejects(execute(),/PRODUCTION_DISABLED/);
+  if(!fs.existsSync(path.join(os.homedir(),'VodaFit-Actualizaciones','aprobaciones','activation-3.dpapi')))
+    await assert.rejects(execute(),/PRODUCTION_DISABLED/);
   const head=git('rev-parse','HEAD').trim(),tree=git('rev-parse',head+'^{tree}').trim();
   const sha=git('commit-tree',tree,'-p',stable,'-p',head,'-m','disposable test').trim();
   const build=bundle(sha,path.join(dir,'output'));
+  const {consumePermit,checkLink,checkOutput}=require('./operations.cjs');
+  const permit={scope:'activate-pr-3',project:production,domain:'gym-voda.vercel.app',head,
+    merge:sha,base:stable,sqlHash:digest(adoption),expires:Date.now()+60000};
+  for(const bad of [{head:stable},{merge:head},{domain:'example.com'},{project:'testing'},{expires:0},{sqlHash:''}])
+    assert.throws(()=>consumePermit(dir,{...permit,...bad},head,sha),/PRODUCTION_DISABLED/);
+  consumePermit(dir,permit,head,sha);
+  assert.throws(()=>consumePermit(dir,permit,head,sha),{code:'EEXIST'});
+  fs.mkdirSync(path.join(dir,'.vercel'));
+  fs.writeFileSync(path.join(dir,'.vercel','project.json'),'other');
+  assert.throws(()=>checkLink(dir,'approved'),/VERCEL_LINK_CHANGED/);
+  const out=path.join(dir,'output');
+  checkOutput(out,build);
+  const media=Object.keys(build.hashes).find(f=>f.startsWith('ejercicios/'));
+  const mediaPath=path.join(out,'static',media),original=fs.readFileSync(mediaPath);
+  fs.writeFileSync(mediaPath,'changed');
+  assert.throws(()=>checkOutput(out,build),/BUILD_CHANGED/);
+  fs.writeFileSync(mediaPath,original);
+  const fetch=global.fetch;
+  try{
+    global.fetch=async url=>new Response(url.endsWith(media)?'changed':fs.readFileSync(path.join(out,'static',new URL(url).pathname.slice(1))));
+    await assert.rejects(require('./release.cjs').verifyPublished(build),/DEPLOY_MISMATCH_STOP/);
+  }finally{global.fetch=fetch}
   const candidate={build,pr:{draft:false,number:3,head,base:stable,run:1},project:'prj_mock',merged:{sha,tree,parents:[stable,head]}};
   let prior;
-  for(const fault of ['denied','replay','changed','backup','drift','rollback','lost','upload','wrong','promote','ok']){
+  for(const fault of ['denied','changed','replay','backup','drift','rollback','lost','upload','wrong','promote','ok']){
     let active='old',installed=false,writes=0,reads=0;
     const io={kind:'fixture',candidate:()=>candidate,current:()=>active,
       schema:()=>({base:stable,signature:require('./history.cjs').stableSignature,
@@ -23,8 +46,12 @@ async function tests(){
       verify(b,url){assert.equal(b,build);if(fault==='wrong')throw Error();assert.ok(['new','gym-voda.vercel.app'].includes(url))},
       promote(id){active=id;if(fault==='promote')throw Error()}};
     const folder=path.join(dir,fault);
-    const run=()=>simulate(io,folder,({key})=>{
-      if(fault==='denied'){prior=key;return null}
+    const run=()=>simulate(io,folder,({key,artifact,previous,sqlHash})=>{
+      assert.equal(artifact,build.artifact);
+      assert.equal(previous,'old');
+      assert.equal(sqlHash,digest(adoption));
+      if(fault==='denied')return null;
+      if(fault==='changed')prior=key;
       return fault==='replay'?prior:key;
     });
     if(fault==='ok')assert.equal(await run(),'VERIFIED');

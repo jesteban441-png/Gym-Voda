@@ -64,6 +64,8 @@ function verifyCopy(db,file,started){
 }
 // A digest is a review challenge, never a credential or an authorization.
 function challenge({pr,merged,build,schema,backup,restored,expires}){
+  check(build.hashes&&digest(JSON.stringify(build.hashes))===build.artifact&&
+    build.hashes['revision.txt']===digest(merged.sha+'\n'),'INVALID_ARTIFACT');
   check(pr?.draft===false&&pr.base===stable&&sha.test(pr.head)&&pr.run&&pr.number,'PR_REQUIRED');
   check(merged.parents.length===2&&merged.parents[0]===stable&&merged.parents[1]===pr.head&&
     merged.tree===build.tree&&merged.sha===build.head&&sha.test(merged.sha)&&
@@ -78,7 +80,7 @@ function challenge({pr,merged,build,schema,backup,restored,expires}){
 }
 async function verifyPublished(build){
   check(sha.test(build.head)&&digest(JSON.stringify(build.hashes))===build.artifact,'INVALID_ARTIFACT');
-  for(const file of ['revision.txt','index.html','sw.js','manifest.json','v48-lifecycle.js']){
+  for(const file of Object.keys(build.hashes)){
     const r=await require('./preview.cjs').get('https://'+target+'/'+file,{'Cache-Control':'no-cache'});
     check(r.ok&&digest(Buffer.from(await r.arrayBuffer()))===build.hashes[file],'DEPLOY_MISMATCH_STOP');
   }
