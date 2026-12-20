@@ -2,7 +2,6 @@
 // Consume optional process-only credentials before launching Git, tests or PostgreSQL.
 const testingToken=process.env.VF_TESTING_READ_TOKEN;
 const previewToken=process.env.VF_PREVIEW_AUTOMATION;
-const productionRead=process.env.VF_PRODUCTION_READ_TOKEN;
 delete process.env.VF_PRODUCTION_READ_TOKEN;
 delete process.env.VF_TESTING_READ_TOKEN;
 delete process.env.VF_PREVIEW_AUTOMATION;
@@ -15,6 +14,15 @@ const {probe,publish,verify,protection,verifyStable}=require('./integration.cjs'
 const cp=require('node:child_process');
 const {isolated,restoreTest,legacy,previousCheck}=require('./rehearsal.cjs');
 const root=path.join(os.homedir(),'VodaFit-Actualizaciones');
+function productionRead(){
+  const exe=path.join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe');
+  const r=cp.spawnSync(exe,['-NoProfile','-File',path.join(__dirname,'access.ps1'),'read-production'],
+    {encoding:'utf8',windowsHide:true,timeout:15000,stdio:'pipe'});
+  requireOK(r.status===0,'PRODUCTION_READ_AUTH_REQUIRED');
+  const value=JSON.parse(r.stdout);
+  requireOK(value.project===require('./preflight.cjs').production&&/^sbp_[\w-]{15,}$/.test(value.production),'PRODUCTION_READ_AUTH_REQUIRED');
+  return value.production;
+}
 function access(){
   if(testingToken&&previewToken)return {testing:testingToken,preview:previewToken};
   const exe=path.join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe');
@@ -48,6 +56,7 @@ function consumeReview(folder,review,out){
     Number.isSafeInteger(entry.expires)&&entry.expires>Date.now(),'INVALID_REVIEW');
 }
 async function main(){
+  requireOK(process.argv.slice(2).every(a=>['--configure','--prepare'].includes(a)),'PRODUCTION_DISABLED');
   const lock=path.join(root,'integracion.lock');
   fs.mkdirSync(root,{recursive:true});
   const fd=fs.openSync(lock,'wx');
@@ -98,7 +107,7 @@ async function main(){
       requireOK(report.history.status==='verified','TESTING_LOGIN_REQUIRED');
       requireOK(!report.history.pending?.length,'REMOTE_MIGRATIONS_PENDING');
       if(process.argv.includes('--prepare')){
-        report.schema=await require('./preflight.cjs').live({testing:keys.testing,production:productionRead},items);
+        report.schema=await require('./preflight.cjs').live({testing:keys.testing,production:productionRead()},items);
         log('Esquemas en vivo verificados. Sin escritura.');
       }
       report.testing='auth-and-anonymous-denial';
@@ -109,6 +118,7 @@ async function main(){
       requireOK(/^codex\/[\w.-]+$/.test(branch)&&inventory().review===review,'CHANGED_HEAD');
       const remote=()=>git('ls-remote','origin','refs/heads/'+branch).split(/\s/)[0];
       if(remote()!==head){
+        requireOK(!process.argv.includes('--prepare'),'PUSH_SEPARATELY');
         const ticket=path.join(root,'aprobaciones',head+'.preview.json');
         requireOK(fs.existsSync(ticket),'PREVIEW_APPROVAL_REQUIRED');
         const used=path.join(out,'preview.json');
@@ -155,7 +165,8 @@ async function main(){
   }finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
 if(require.main===module)main().catch(e=>{
+  if(e.message==='PRODUCTION_DISABLED')console.error('PRODUCTION_DISABLED');
   if(e.code==='EEXIST')console.error('Bloqueo activo. Revisar el proceso antes de reintentar.');
   process.exitCode=1;
 });
-module.exports={locked,consumeReview};
+module.exports={locked,consumeReview,access,productionRead};

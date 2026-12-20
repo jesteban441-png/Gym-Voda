@@ -13,8 +13,12 @@ const extra=String.raw`WITH entries(item) AS (
  UNION ALL SELECT concat_ws('|','grant',c.oid::regclass,r.role,k.priv) FROM pg_class c CROSS JOIN (VALUES ('anon'),('authenticated')) r(role) CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE'),('TRUNCATE')) k(priv) WHERE c.relnamespace='public'::regnamespace AND c.relkind IN ('r','p','v') AND has_table_privilege(r.role,c.oid,k.priv)
 ) SELECT encode(sha256(convert_to(string_agg(item,E'\n' ORDER BY item COLLATE "C"),'UTF8')),'hex') AS extended,count(*) AS total FROM entries`;
 const expected='a0586dca3166256b37f502e81b680a323359fd1d113c09b24ca8a9121f1b3c3c';
+// Before adoption the read-only role may lack EXECUTE. Verify function source
+// via the pinned signatures and effective client grants. Bootstrap itself
+// still runs the capability assertion in the transaction.
+const metadata=baseline.slice(baseline.indexOf('has_function_privilege'));
 const query=`SELECT s.*,e.*,to_regnamespace('vf_release') IS NOT NULL AS installed,
- (${baseline}) AS compatible FROM (${surface}) s CROSS JOIN (${extra}) e`;
+ (${metadata}) AS compatible FROM (${surface}) s CROSS JOIN (${extra}) e`;
 // Only for initial adoption. A partial or unexpected installation must stop.
 const adoption=bootstrap.replace('CREATE SCHEMA vf_release;',`
 DO $guard$ BEGIN

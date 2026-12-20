@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Integridad y controles de publicacion
         run: |
           node v49-release.cjs
@@ -25,6 +26,7 @@ jobs:
           node supabase/v514/seal-capability.cjs --check
           node deploy/integration-test.cjs
           node deploy/release-test.cjs
+          GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid node deploy/execute-test.cjs
       - name: Pruebas de la aplicacion
         run: |
           node tests-v513-confirmation.cjs

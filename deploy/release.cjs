@@ -27,7 +27,7 @@ async function pull(head,branch){
 function bundle(head,out){
   check(sha.test(head),'INVALID_HEAD');
   const config=JSON.parse(read(head,'vercel.json'));
-  check(config.git?.deploymentEnabled?.main===false&&config.buildCommand==='node deploy/preview.cjs'&&
+  check(JSON.stringify(config.git)===JSON.stringify({deploymentEnabled:{main:false}})&&config.buildCommand==='node deploy/preview.cjs'&&
     config.outputDirectory==='vf-preview'&&Object.keys(config).length===3,'AUTO_DEPLOY_RISK');
   const files=git('ls-tree','-r','--name-only','-z',stable).split('\0').filter(f=>
     /^(index\.html|sw\.js|manifest\.json|v48-(history|lifecycle|persistence|session|reconcile)\.js|[^/]+\.png|vendor\/.+|ejercicios\/.+)$/.test(f));

@@ -1,8 +1,10 @@
-param([ValidateSet('configure','read','test')] [string]$Mode='configure')
+param([ValidateSet('configure','read','test','production','read-production')] [string]$Mode='configure')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
 $folder=Join-Path $env:LOCALAPPDATA 'VodaFit-Actualizaciones'
 $file=Join-Path $folder 'testing-preview.dpapi'
+$prod=$Mode -in 'production','read-production'
+if($prod){$file=Join-Path $folder 'wfuxtbxrjkjtdumgylrt.read.dpapi'}
 $scope=[Security.Cryptography.DataProtectionScope]::CurrentUser
 function Protect-VodaFit([string]$Value) {
   [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($Value),$null,$scope)
@@ -17,7 +19,7 @@ if($Mode -eq 'test'){
   Write-Output 'DPAPI OK'
   exit 0
 }
-if($Mode -eq 'read'){
+if($Mode -in 'read','read-production'){
   if(!(Test-Path -LiteralPath $file)){exit 2}
   if(![Console]::IsOutputRedirected){exit 3}
   [Console]::Out.Write((Open-VodaFit ([IO.File]::ReadAllBytes($file))))
@@ -40,6 +42,27 @@ function Add-VodaField([int]$y,[string]$title){
   $box.SetBounds(18,($y+23),503,26)
   $form.Controls.AddRange(@($label,$box))
   return $box
+}
+if($prod){
+  $form.Text='VodaFit | Solo lectura de produccion'
+  $token=Add-VodaField 16 'Supabase | Solo wfuxtbxrjkjtdumgylrt | Database: Read only'
+  $confirm=New-Object Windows.Forms.CheckBox
+  $confirm.Text='Confirme un unico proyecto y solo lectura de Database.'
+  $confirm.SetBounds(18,84,505,38)
+  $save=New-Object Windows.Forms.Button
+  $save.Text='Guardar cifrado'
+  $save.SetBounds(340,166,180,36)
+  $save.Add_Click({
+    if(!$confirm.Checked -or $token.Text -cnotmatch '^sbp_[a-zA-Z0-9_-]{15,}$'){return}
+    [void][IO.Directory]::CreateDirectory($folder)
+    $value=@{project='wfuxtbxrjkjtdumgylrt';production=$token.Text}|ConvertTo-Json -Compress
+    [IO.File]::WriteAllBytes($file,(Protect-VodaFit $value))
+    $token.Clear()
+    $form.DialogResult='OK'
+  })
+  $form.Controls.AddRange(@($confirm,$save))
+  if($form.ShowDialog() -ne 'OK'){exit 2}
+  exit 0
 }
 $testing=Add-VodaField 16 'Supabase | Solo VodaFit Testing - Database: Read only'
 $preview=Add-VodaField 80 'Vercel | gym-voda - Protection Bypass for Automation'

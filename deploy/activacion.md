@@ -1,6 +1,8 @@
 # Primera activación controlada
 
-El CMD normal solo ensaya. El modo --prepare necesita acceso efímero independiente de lectura de producción por VF_PRODUCTION_READ_TOKEN, inyectado en el proceso por un lanzador de confianza. No persistirlo ni pasarlo por argumentos. La conexión OAuth del asistente permite la misma consulta por separado. El modo de preparación no otorga permiso para publicar.
+El CMD normal solo ensaya. El modo --prepare usa una credencial DPAPI separada para lectura de producción. El formulario --configure-read requiere un token limitado en Supabase a Database Read y al proyecto wfuxtbxrjkjtdumgylrt. El formulario no puede comprobar el alcance otorgado en el panel. El modo de preparación no otorga permiso para publicar.
+
+El ejecutor de deploy/operations.cjs está bloqueado en código y sin entrada pública en el CMD. La activación requiere una revisión separada, CLI Vercel 69.6.0 autenticada, PR #3 validado, checkout limpio del merge exacto y confirmación local. El respaldo del ejecutor se genera después de la fusión, antes de cualquier escritura SQL. Mantener también el respaldo previo a la fusión. El ejecutor usa una carpeta exclusiva bajo VodaFit-Actualizaciones, despliegue precompilado sin asignación de dominio, verificación y promoción explícita. Si existe unresolved.json, comprobar events.jsonl, el historial remoto y el dominio. No borrar el bloqueo ni reintentar sin reconciliar.
 
 1. Exigir rama protegida, PR sobre ab7bf42, sin fusión automática, Actions verify verde para la revisión y Preview verificada. Comprobar en Vercel la vinculación al proyecto, rama, hooks, permisos de promoción y exclusión del despliegue Git automático de main. Si no puede excluirse un despliegue prematuro, detenerse antes de fusionar.
 2. Comparar en vivo con preflight.live. Si hay divergencia, historial parcial o migraciones nuevas detenerse. La adopción solo reconoce el estado V51.4 verificado. No atribuye ejecuciones históricas sin evidencia.

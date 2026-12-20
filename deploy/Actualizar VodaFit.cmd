@@ -9,14 +9,20 @@ if not exist "%VF_ROOT%\deploy\run.cjs" (
   exit /b 1
 )
 set "NODE_OPTIONS="
+set "VF_PRODUCTION_READ_TOKEN="
 set "GIT_TERMINAL_PROMPT=0"
 set "GCM_INTERACTIVE=Never"
-if /i "%~1"=="--prepare" (
+if /i "%~1"=="--configure-read" (
+  "%ProgramFiles%\PowerShell\7\pwsh.exe" -NoProfile -File "%VF_ROOT%\deploy\access.ps1" production
+) else if /i "%~1"=="--prepare" (
   node "%VF_ROOT%\deploy\run.cjs" --prepare
 ) else if /i "%~1"=="--configure" (
   node "%VF_ROOT%\deploy\run.cjs" --configure
-) else (
+) else if "%~1"=="" (
   node "%VF_ROOT%\deploy\run.cjs"
+) else (
+  echo PRODUCTION_DISABLED
+  exit /b 1
 )
 set "rc=%errorlevel%"
 if not "%rc%"=="0" echo Ensayo detenido. No publicar.
