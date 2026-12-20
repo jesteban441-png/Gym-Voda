@@ -7,6 +7,7 @@ const {adoption,production,expected}=require('./preflight.cjs');
 const {verifyCopy,bundle}=require('./release.cjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vf-simulation-'));
 async function tests(){
+  await require('./dialog-test.cjs')();
   // Never call the real launcher from tests, even if a local permit exists.
   const head=git('rev-parse','HEAD').trim(),tree=git('rev-parse',head+'^{tree}').trim();
   const sha=git('commit-tree',tree,'-p',stable,'-p',head,'-m','disposable test').trim();
@@ -14,7 +15,9 @@ async function tests(){
   const {consumePermit,checkLink,checkOutput}=require('./operations.cjs');
   assert.throws(()=>consumePermit(dir,null,head,sha),/PRODUCTION_DISABLED/);
   const permit={scope:'activate-pr-3',project:production,domain:'gym-voda.vercel.app',head,
-    merge:sha,base:stable,sqlHash:digest(adoption),expires:Date.now()+60000};
+    merge:sha,base:stable,sqlHash:digest(adoption),expires:Date.now()+60000,
+    interaction:{number:5,head,merge:sha,tree,run:1,attempt:1,job:1}};
+  assert.throws(()=>consumePermit(dir,{...permit,interaction:undefined},head,sha),/DIALOG_PIN_REQUIRED/);
   for(const bad of [{head:stable},{merge:head},{domain:'example.com'},{project:'testing'},{expires:0},{sqlHash:''}])
     assert.throws(()=>consumePermit(dir,{...permit,...bad},head,sha),/PRODUCTION_DISABLED/);
   consumePermit(dir,permit,head,sha);

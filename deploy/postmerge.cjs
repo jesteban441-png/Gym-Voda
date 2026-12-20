@@ -18,11 +18,20 @@ function recoveryPlan(pin){
     sha(pin.head)&&sha(pin.merge)&&sha(pin.tree),'RECOVERY_PIN_REQUIRED');
   return {...pin,base:original.merge,branch:'codex/recovery-pr3'};
 }
+function dialogPlan(pin){
+  check(pin?.number>4&&positive(pin.number)&&positive(pin.run)&&positive(pin.attempt)&&positive(pin.job)&&
+    sha(pin.head)&&sha(pin.merge)&&sha(pin.tree),'DIALOG_PIN_REQUIRED');
+  return {...pin,base:'6a26063404ee44e039af961e74ab4cf9e8f31545',branch:'codex/visible-prompts'};
+}
 function topology(plan){
   const {base,head,merge,tree}=plan;
   check(git('show','-s','--format=%P %T',merge).trim()===[base,head,tree].join(' ')&&
     git('rev-parse',head+'^{tree}').trim()===tree,'MERGE_CHANGED');
-  if(plan.number!==3){
+  if(plan.branch==='codex/visible-prompts'){
+    const files=git('diff','--name-only','--no-renames','-z',base,merge).split('\0').filter(Boolean);
+    check(files.length>0&&files.every(f=>['deploy/confirm.ps1','deploy/dialog.cjs','deploy/dialog-test.cjs',
+      'deploy/operations.cjs','deploy/postmerge.cjs','deploy/execute-test.cjs'].includes(f)),'DIALOG_SCOPE');
+  }else if(plan.number!==3){
     const changed=git('diff','--name-only','--no-renames','-z',base,merge).split('\0').filter(Boolean);
     check(changed.length>0&&changed.every(f=>['deploy/operations.cjs','deploy/postmerge.cjs',
       'deploy/execute-test.cjs','deploy/postmerge-test.cjs'].includes(f)),'RECOVERY_SCOPE');
@@ -60,4 +69,4 @@ async function verifyMerge(plan){
   validate(plan,{pr,workflow,run,jobs,control});
   return {merged,pr:{number:plan.number,head:plan.head,base:plan.base,draft:false,run:plan.run}};
 }
-module.exports={original,recoveryPlan,verifyMerge,validate,topology};
+module.exports={original,recoveryPlan,dialogPlan,verifyMerge,validate,topology};
