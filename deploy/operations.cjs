@@ -6,8 +6,9 @@ const {git,stable,requireOK:check,digest,backup}=require('./engine.cjs');
 const {adoption,live,production}=require('./preflight.cjs');
 const {bundle,verifyCopy,verifyPublished}=require('./release.cjs');
 const {protection,verifyStable,verify}=require('./integration.cjs');
-const {original,recoveryPlan,verifyMerge}=require('./postmerge.cjs');
+const {original,recoveryPlan,dialogPlan,verifyMerge}=require('./postmerge.cjs');
 const domain='gym-voda.vercel.app',scope='mi-cartera1',projectName='gym-voda';
+const {dialog}=require('./dialog.cjs');
 function command(binary,args,cwd,env,input,code){
   const r=cp.spawnSync(binary,args,{cwd,env,input,encoding:'utf8',stdio:'pipe',windowsHide:true,timeout:360000,maxBuffer:16000000});
   check(r.status===0,code);
@@ -101,18 +102,20 @@ function commandBytes(cli,args,cwd,env){
   const r=cp.spawnSync(process.execPath,[cli,...args],{cwd,env,stdio:'pipe',timeout:60000,maxBuffer:32000000,windowsHide:true});
   check(r.status===0,'STAGED_UNAVAILABLE');return r.stdout;
 }
-async function mergedCandidate(keys,recovery){
+async function mergedCandidate(keys,recovery,interaction){
   await protection();
   // The protected recovery merge supplies the executor only. The approved
   // release, its challenge and its revision marker remain the original merge.
-  const sha=recovery.merge;
+  const sha=interaction.merge;
   check(git('ls-remote','origin','refs/heads/main').split(/\s/)[0]===sha&&
     git('rev-parse','HEAD').trim()===sha&&!git('status','--porcelain','-uno').trim(),'MAIN_MOVED');
   check(!git('ls-tree','-r',sha,'supabase/migrations','supabase/checks'),'UNREVIEWED_CHANGE');
   const candidate=await verifyMerge(original);
   await verifyMerge(recovery);
+  await verifyMerge(interaction);
   await verify(original.head,original.branch,keys.preview);
   await verify(recovery.head,recovery.branch,keys.preview);
+  await verify(interaction.head,interaction.branch,keys.preview);
   await verifyStable(stable);
   return candidate;
 }
@@ -122,21 +125,24 @@ function consumePermit(root,permit,head,merge){
     /^[a-f0-9]{40}$/.test(head)&&/^[a-f0-9]{40}$/.test(merge)&&permit.sqlHash===digest(adoption)&&
     Number.isSafeInteger(permit.expires)&&permit.expires>Date.now()&&permit.expires<=Date.now()+3600000,
     'PRODUCTION_DISABLED');
-  const id=digest(JSON.stringify([permit.scope,head,merge,permit.sqlHash,permit.expires]));
+  const interaction=dialogPlan(permit.interaction);
+  const id=digest(JSON.stringify([permit.scope,head,merge,permit.sqlHash,permit.expires,interaction.head,interaction.merge]));
   fs.writeFileSync(path.join(root,id+'.activation-used'),JSON.stringify(permit),{flag:'wx',flush:true});
 }
 async function launch(){
   const root=path.join(os.homedir(),'VodaFit-Actualizaciones');
-  const file=path.join(root,'aprobaciones','activation-3-recovery.dpapi');
+  const file=path.join(root,'aprobaciones','activation-3-dialog.dpapi');
   check(process.platform==='win32'&&fs.existsSync(file),'PRODUCTION_DISABLED');
   check(!fs.existsSync(path.join(root,'unresolved.json'))&&!fs.existsSync(path.join(root,'integracion.lock')),
     'RECONCILIATION_REQUIRED');
   const {head,merge}=original;
   const permit=JSON.parse(command(path.join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe'),
-    ['-NoProfile','-Command',"[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('activation-3-recovery.dpapi'),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))"],
+    ['-NoProfile','-Command',"[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('activation-3-dialog.dpapi'),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))"],
     path.dirname(file),process.env,null,'PRODUCTION_DISABLED'));
   const recovery=recoveryPlan(permit.recovery);
-  check(git('rev-parse','HEAD').trim()===recovery.merge&&!git('status','--porcelain','-uno').trim(),'MERGE_CHANGED');
+  const interaction=dialogPlan(permit.interaction);
+  check(recovery.number===4&&recovery.merge===interaction.base&&
+    git('rev-parse','HEAD').trim()===interaction.merge&&!git('status','--porcelain','-uno').trim(),'MERGE_CHANGED');
   consumePermit(root,permit,head,merge);
   const dir=fs.mkdtempSync(path.join(root,'release-'));
   const web=path.join(dir,'web');
@@ -145,18 +151,16 @@ async function launch(){
   const keys=require('./run.cjs').access();
   keys.production=require('./run.cjs').productionRead();
   const vc=vercel(web);
-  const prompt=(mode,data)=>command(path.join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe'),
-    ['-NoProfile','-File',path.join(__dirname,'confirm.ps1'),mode],dir,process.env,JSON.stringify(data),'CANCELLED');
   let db,copy,start;
   return require('./execute.cjs').cycle({...vc,
     async candidate(){
-      const c=await mergedCandidate(keys,recovery);
+      const c=await mergedCandidate(keys,recovery,interaction);
       check(c.merged.sha===merge&&c.pr.head===head&&permit.expires>Date.now(),'PERMIT_CHANGED');
       return {...c,project:vc.project,build:bundle(c.merged.sha,output)};
     },
     schema:()=>live(keys,[]),
-    backup(){
-      db=postgres(prompt('password',{}),dir);
+    async backup(){
+      db=postgres(await dialog('password'),dir);
       start=Date.now();copy=backup(db,dir);
       return verifyCopy(db,copy.file,start);
     },
@@ -164,12 +168,12 @@ async function launch(){
     async recheck(plan){
       check(permit.expires>Date.now(),'EXPIRED');
       check(verifyCopy(db,copy.file,start)===plan.backup,'DUMP_CHANGED');
-      const c=await mergedCandidate(keys,recovery);
+      const c=await mergedCandidate(keys,recovery,interaction);
       check(c.pr.run===plan.pr.run&&c.merged.sha===plan.merged.sha,'REF_MOVED');
       checkOutput(output,plan.build);
       return true;
     },
     install:sql=>db.install(sql)
-  },root,data=>prompt('authorize',data));
+  },root,data=>dialog('authorize',{...data,executorHead:interaction.head,executorMerge:interaction.merge}));
 }
 module.exports={launch,checkOutput,checkLink,checkProject,consumePermit};
