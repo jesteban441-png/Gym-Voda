@@ -20,6 +20,11 @@ function githubSession(){
       input:'protocol=https\nhost=github.com\n\n',encoding:'utf8',windowsHide:true,timeout:15000,
       cwd:__dirname,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GCM_INTERACTIVE:'Never'}
     });
+    const until=Number(result.stdout?.match(/^password_expiry_utc=(\d+)\r?$/m)?.[1])*1000;
+    if(Number.isFinite(until)){
+      check(until>Date.now(),'GITHUB_LOGIN_REQUIRED');
+      if(until-Date.now()<604800000)console.warn('Renovar GitHub en Git Credential Manager antes de '+new Date(until).toISOString());
+    }
     githubToken=result.status===0&&result.stdout.match(/^password=([^\r\n]+)/m)?.[1];
     check(githubToken,'GITHUB_LOGIN_REQUIRED');
   }
@@ -89,4 +94,16 @@ async function verify(sha,branch,previewToken){
   }
   return {run:run.id,deployment:preview.id,origin:url.origin};
 }
-module.exports={gate,publish,verify,probe,protection,validateProtection,verifyStable,api,repo};
+async function mergeProtected(plan){
+  check(Number.isSafeInteger(plan.number)&&/^[a-f0-9]{40}$/.test(plan.head),'INVALID_PR');
+  await protection();
+  const pr=await api('pulls/'+plan.number);
+  check(pr.base.sha===plan.base&&pr.head.sha===plan.head&&pr.base.ref==='main'&&
+    pr.head.repo.full_name===repo&&pr.mergeable_state==='clean'&&!pr.auto_merge&&!pr.draft,'PR_MOVED');
+  const r=await fetch('https://api.github.com/repos/'+repo+'/pulls/'+plan.number+'/merge',{
+    method:'PUT',redirect:'error',signal:AbortSignal.timeout(30000),
+    headers:{Authorization:'Bearer '+githubSession(),'Content-Type':'application/json'},
+    body:JSON.stringify({sha:plan.head,merge_method:'merge'})});
+  check(r.ok&&(await r.json()).merged===true,'MERGE_UNKNOWN_STOP');
+}
+module.exports={mergeProtected,gate,publish,verify,probe,protection,validateProtection,verifyStable,api,repo};

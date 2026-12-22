@@ -25,6 +25,8 @@ jobs:
           node supabase/v514/static-check.cjs
           node supabase/v514/seal-capability.cjs --check
           node deploy/integration-test.cjs
+          node deploy/update-test.cjs
+          for module in deploy/*.cjs; do node --check "$module"; done
           node deploy/release-test.cjs
           GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid node deploy/execute-test.cjs
       - name: Pruebas de la aplicacion

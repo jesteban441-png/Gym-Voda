@@ -11,7 +11,11 @@ const domain='gym-voda.vercel.app',scope='mi-cartera1',projectName='gym-voda';
 const {dialog}=require('./dialog.cjs');
 function command(binary,args,cwd,env,input,code){
   const r=cp.spawnSync(binary,args,{cwd,env,input,encoding:'utf8',stdio:'pipe',windowsHide:true,timeout:360000,maxBuffer:16000000});
-  check(r.status===0,code);
+  if(r.status!==0){
+    const error=require('./update.cjs').commandError(code,r);
+    error.safeDiagnostic.tool=path.basename(binary);
+    throw error;
+  }
   return r.stdout.trim();
 }
 function postgres(password,dir){
@@ -19,10 +23,10 @@ function postgres(password,dir){
   const bin=path.join(root,fs.readdirSync(root).find(n=>/^17\.12-[a-f0-9]+$/.test(n)),'pgsql','bin');
   const clean=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^PG/i.test(k)));
   const connection={...clean,PGHOST:'aws-0-us-west-2.pooler.supabase.com',PGPORT:'5432',
-    PGDATABASE:'postgres',PGUSER:'postgres.'+production,PGSSLMODE:'verify-full',PGSSLROOTCERT:'system',
+    PGDATABASE:'postgres',PGUSER:'postgres.'+production,...require('./tls.cjs').tls(),
     PGCONNECT_TIMEOUT:'15',PGPASSWORD:password,PGCLIENTENCODING:'UTF8'};
   const tool=(name,args,input)=>command(path.join(bin,name+'.exe'),args,dir,
-    name==='pg_restore'?clean:connection,input,'PG_OPERATION_FAILED');
+    name==='pg_restore'?clean:name==='pg_dump'?{...connection,PGOPTIONS:'-c default_transaction_read_only=on'}:connection,input,'PG_OPERATION_FAILED');
   return {target:production,tool,install(sql){
     check(sql===adoption,'UNKNOWN_SQL');
     tool('psql',['-X','-q','-w','-v','ON_ERROR_STOP=1','-f','-'],sql);
@@ -176,4 +180,4 @@ async function launch(){
     install:sql=>db.install(sql)
   },root,data=>dialog('authorize',{...data,executorHead:interaction.head,executorMerge:interaction.merge}));
 }
-module.exports={launch,checkOutput,checkLink,checkProject,consumePermit};
+module.exports={postgres,launch,checkOutput,checkLink,checkProject,consumePermit};

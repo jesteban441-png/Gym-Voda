@@ -14,6 +14,16 @@ function migration(id,sql,check){
     !/^\s*\\/m.test(sql+'\n'+check),'INVALID_MIGRATION');
   return {id,sql,check,hash:digest(JSON.stringify([id,sql,check]))};
 }
+function verifyShell(sha){
+  requireOK(/^[a-f0-9]{40}$/.test(sha),'INVALID_HEAD');
+  const bytes=f=>cp.execFileSync('git',['show',sha+':'+f.replace(/^\.\//,'')],{cwd:root,maxBuffer:32000000});
+  const html=bytes('index.html').toString(),sw=bytes('sw.js').toString();
+  const sealed=require('../v49-release.cjs').seal(html,sw,bytes);
+  requireOK(html===sealed.html&&sw===sealed.sw,'SHELL_DRIFT');
+  for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(match[1].trim())new Function(match[1]);
+  new Function(sw);
+  return Object.keys(sealed.shell);
+}
 function inventory(){
   const head=git('rev-parse','HEAD').trim(),base=git('rev-parse','origin/main').trim();
   requireOK(/^https:\/\/github\.com\/jesteban441-png\/Gym-Voda(?:\.git)?$/i.test(git('remote','get-url','origin').trim()),'ORIGIN');
@@ -41,7 +51,7 @@ function inventory(){
   }
   requireOK(/const SUPABASE_URL = "https:\/\/wfuxtbxrjkjtdumgylrt\.supabase\.co"/.test(read(head,'index.html')),'TARGET');
   requireOK(read(stable,'v49-release.cjs')===read(head,'v49-release.cjs'),'REVIEW_SEALER');
-  cp.execFileSync(process.execPath,['v49-release.cjs'],{cwd:root,stdio:'pipe'});
+  verifyShell(head);
   const files=lines(git('ls-tree','-r','--name-only','-z',head,'supabase/migrations','supabase/checks'));
   const items=files.filter(f=>f.startsWith('supabase/migrations/')).map(f=>{
     const id=path.basename(f,'.sql'),check='supabase/checks/'+id+'.sql';
@@ -98,6 +108,10 @@ function apply(db,plan,authorize,proof){
   requireOK(db.target===plan.target&&proof.target===db.target&&proof.base===plan.base&&proof.hash===plan.backup&&
     digest(fs.readFileSync(proof.file))===plan.backup,'RESTORE_REQUIRED');
   const before=history(db),todo=pending(plan.items,before);
+  const statement=migrationBlock(plan,before,todo);
+  return executeBlock(db,plan,before,todo,statement);
+}
+function migrationBlock(plan,before,todo,pre='true'){
   const tag=()=>'$x'+randomUUID().replaceAll('-','')+'$';
   const literal=s=>{const t=tag();return t+s+t};
   const verify=s=>"EXECUTE "+literal('select ('+s+')::boolean')+" INTO passed; IF passed IS NOT TRUE THEN RAISE EXCEPTION 'CHECK_FAILED'; END IF;\n";
@@ -105,9 +119,12 @@ function apply(db,plan,authorize,proof){
   const statement='DO '+block+' DECLARE passed boolean; BEGIN\n'+
     "PERFORM set_config('lock_timeout','5s',true); LOCK TABLE vf_release.history IN EXCLUSIVE MODE;\n"+
     "IF ("+historySQL+")::jsonb <> "+literal(JSON.stringify(before))+"::jsonb THEN RAISE EXCEPTION 'HISTORY_CHANGED'; END IF;\n"+
-    todo.map(m=>'EXECUTE '+literal(m.sql)+';\n'+verify(m.check)+
+    verify(pre)+todo.map(m=>'EXECUTE '+literal(m.sql)+';\n'+verify(m.check)+
       'INSERT INTO vf_release.history(id,hash,commit_sha) VALUES('+literal(m.id)+','+literal(m.hash)+','+literal(plan.head)+');\n').join('')+
     verify(plan.previousCheck)+'END '+block;
+  return statement;
+}
+function executeBlock(db,plan,before,todo,statement){
   try{db.query(statement)}catch{
     let current;
     try{current=history(db)}catch{throw Error('COMMIT_UNKNOWN_STOP')}
@@ -122,4 +139,4 @@ function apply(db,plan,authorize,proof){
   catch{throw Error('POSTCOMMIT_VERIFICATION_FAILED_STOP')}
   return todo.length;
 }
-module.exports={stable,read,git,inventory,backup,migration,history,pending,apply,grant,fingerprint,digest,requireOK};
+module.exports={verifyShell,migrationBlock,stable,read,git,inventory,backup,migration,history,pending,apply,grant,fingerprint,digest,requireOK};
