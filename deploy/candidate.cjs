@@ -41,6 +41,9 @@ function packageAt(head,out){
     if(f==='index.html')check(bytes.includes('const SUPABASE_URL = "https://wfuxtbxrjkjtdumgylrt.supabase.co"'),'TARGET');
     emit(f,bytes);
   }
+  for(const asset of require('./engine.cjs').verifyShell(head)){
+    check(Object.hasOwn(hashes,asset.split('?')[0].replace(/^\.\//,'')),'SHELL_ASSET_MISSING');
+  }
   check(hashes['index.html']&&hashes['sw.js']&&hashes['manifest.json'],'INCOMPLETE_BUILD');
   emit('revision.txt',head+'\n');
   return {head,tree:git('rev-parse',head+'^{tree}').trim(),hashes,artifact:digest(JSON.stringify(hashes))};

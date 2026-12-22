@@ -130,6 +130,11 @@ async function cycle(dir,io){
         return live;
       };
       s=await guard();
+      if(s.schema==='before'&&io.rehearse){
+        mark('REHEARSE_SQL');
+        await io.rehearse(plan,state.backup,out);
+        s=await guard();
+      }
       if(!s.merge){
         state.mergeIntent=true;mark('MERGE');
         await io.merge(plan);
@@ -137,8 +142,11 @@ async function cycle(dir,io){
       }
       if(s.schema==='before'){
         check(plan.pending.length>0&&!state.sqlIntent,'HISTORY_CHANGED');
-        state.sqlIntent=true;mark('COMMIT');
-        await io.migrate(plan,state.backup,out,async()=>{await guard()});
+        await io.migrate(plan,state.backup,out,async()=>{
+          const fresh=await guard();
+          check(fresh.schema==='before'&&!state.sqlIntent,'HISTORY_CHANGED');
+          state.sqlIntent=true;mark('COMMIT');
+        });
         s=await guard();check(state.committed,'COMMIT_UNKNOWN_STOP');mark('COMMITTED');
       }
       if(!s.deployment){

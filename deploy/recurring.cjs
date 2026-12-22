@@ -50,6 +50,7 @@ async function run(){
       return dialog('authorize',data);
     },
     merge:mergeProtected,
+    rehearse:(...args)=>db.rehearse(...args),
     migrate:(...args)=>db.migrate(...args),
     upload:(...args)=>vc.upload(...args),
     verify:(...args)=>vc.verify(...args),
@@ -64,6 +65,9 @@ const advice={
   VERCEL_COMMAND_FAILED:'Revisar la sesion de Vercel CLI del equipo y renovar el acceso si vencio.',
   GITHUB_LOGIN_REQUIRED:'Renovar GitHub mediante Git Credential Manager.',
   GITHUB_PERMISSION_REQUIRED:'Revisar permisos de GitHub en Git Credential Manager.',
+  PRODUCTION_AUTH_REQUIRED:'Renovar el token de solo lectura mediante el configurador de produccion.',
+  PREVIEW_AUTH_REQUIRED:'Renovar el acceso de Vercel Preview en el configurador de accesos cifrados.',
+  SETUP_REQUIRED:'Renovar las credenciales faltantes en el configurador local.',
   TESTING_AUTH_REQUIRED:'Renovar la cuenta de Testing en el configurador de accesos cifrados.',
   PRODUCTION_READ_AUTH_REQUIRED:'Renovar el token Database Read only del proyecto original en el configurador de produccion.',
   VERCEL_AUTH_REQUIRED:'Renovar el acceso de Preview en el configurador de accesos cifrados.'

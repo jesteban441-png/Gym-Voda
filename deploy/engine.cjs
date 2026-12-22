@@ -14,6 +14,16 @@ function migration(id,sql,check){
     !/^\s*\\/m.test(sql+'\n'+check),'INVALID_MIGRATION');
   return {id,sql,check,hash:digest(JSON.stringify([id,sql,check]))};
 }
+function verifyShell(sha){
+  requireOK(/^[a-f0-9]{40}$/.test(sha),'INVALID_HEAD');
+  const bytes=f=>cp.execFileSync('git',['show',sha+':'+f.replace(/^\.\//,'')],{cwd:root,maxBuffer:32000000});
+  const html=bytes('index.html').toString(),sw=bytes('sw.js').toString();
+  const sealed=require('../v49-release.cjs').seal(html,sw,bytes);
+  requireOK(html===sealed.html&&sw===sealed.sw,'SHELL_DRIFT');
+  for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(match[1].trim())new Function(match[1]);
+  new Function(sw);
+  return Object.keys(sealed.shell);
+}
 function inventory(){
   const head=git('rev-parse','HEAD').trim(),base=git('rev-parse','origin/main').trim();
   requireOK(/^https:\/\/github\.com\/jesteban441-png\/Gym-Voda(?:\.git)?$/i.test(git('remote','get-url','origin').trim()),'ORIGIN');
@@ -41,7 +51,7 @@ function inventory(){
   }
   requireOK(/const SUPABASE_URL = "https:\/\/wfuxtbxrjkjtdumgylrt\.supabase\.co"/.test(read(head,'index.html')),'TARGET');
   requireOK(read(stable,'v49-release.cjs')===read(head,'v49-release.cjs'),'REVIEW_SEALER');
-  cp.execFileSync(process.execPath,['v49-release.cjs'],{cwd:root,stdio:'pipe'});
+  verifyShell(head);
   const files=lines(git('ls-tree','-r','--name-only','-z',head,'supabase/migrations','supabase/checks'));
   const items=files.filter(f=>f.startsWith('supabase/migrations/')).map(f=>{
     const id=path.basename(f,'.sql'),check='supabase/checks/'+id+'.sql';
@@ -129,4 +139,4 @@ function executeBlock(db,plan,before,todo,statement){
   catch{throw Error('POSTCOMMIT_VERIFICATION_FAILED_STOP')}
   return todo.length;
 }
-module.exports={migrationBlock,stable,read,git,inventory,backup,migration,history,pending,apply,grant,fingerprint,digest,requireOK};
+module.exports={verifyShell,migrationBlock,stable,read,git,inventory,backup,migration,history,pending,apply,grant,fingerprint,digest,requireOK};

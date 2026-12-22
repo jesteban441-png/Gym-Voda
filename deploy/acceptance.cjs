@@ -60,7 +60,16 @@ async function acceptance(){
           proof(copy,out){assert.equal(digest(fs.readFileSync(path.join(out,copy.file))),copy.hash)},
           confirm({key,...review}){assert.equal(hash(review),key);approvals++;return key},
           merge(){git('merge','--no-ff',head,'-m','accepted');merges++},
-          migrate(_,copy,out){
+          rehearse(_,copy,out){
+            const clone=create();
+            clone.tool('pg_restore',['--exit-on-error','--single-transaction','-d',clone.target.split('/')[1],path.join(out,copy.file)]);
+            const p={base,head,target:clone.target,items,previousCheck,backup:copy.hash};
+            apply(clone,p,grant(fingerprint(p)),{...copy,base,target:clone.target,file:path.join(out,copy.file)});
+            assert.equal(history(clone).length,items.length);
+            assert.equal(history(db).length,0);
+          },
+          async migrate(_,copy,out,commit){
+            await commit();
             const p={head,base,target:db.target,items,previousCheck,backup:copy.hash};
             writes+=apply(db,p,grant(fingerprint(p)),{...copy,target:db.target,base,file:path.join(out,copy.file)});
           },

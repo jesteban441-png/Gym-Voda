@@ -69,7 +69,7 @@ function database(keys){
     proof(copy,dir){
       check(/^VodaFit_[\dTZ-]+\.dump$/.test(copy.file)&&digest(fs.readFileSync(path.join(dir,copy.file)))===copy.hash,'DUMP_CHANGED');
     },
-    async migrate(plan,copy,dir,recheck){
+    async rehearse(plan,copy,dir){
       const conn=await connect(dir),file=path.join(dir,copy.file);
       const todo=items.slice(older.length);
       check(todo.length&&hash(plan.pending)===hash(todo.map(({id,hash})=>({id,hash})))&&
@@ -81,12 +81,17 @@ function database(keys){
           check(clone.query('select ('+m.check+')::boolean')==='t','TRIAL_CHECK_FAILED');
         }
       });
+    },
+    async migrate(plan,copy,dir,recheck){
+      const conn=await connect(dir),file=path.join(dir,copy.file),todo=items.slice(older.length);
+      check(hash(plan.pending)===hash(todo.map(({id,hash})=>({id,hash})))&&
+        verifyCopy(conn,file,copy.at)===copy.hash,'SQL_CHANGED');
       const query=sql=>conn.tool('psql',['-X','-qAt','-w','-v','ON_ERROR_STOP=1','-f','-'],sql);
-      await recheck();
       const previous=history({query});
       check(hash(previous.map(({id,hash,commit_sha})=>({id,hash,commit_sha})))===hash(plan.history),'HISTORY_CHANGED');
       const statement=migrationBlock({head:plan.head,previousCheck:'('+baseline+') AND '+contract(after)},previous,todo,contract(before));
       check(Date.now()-copy.at<3600000&&digest(fs.readFileSync(file))===copy.hash,'FRESH_BACKUP_REQUIRED');
+      await recheck();
       query(statement);
     }
   };

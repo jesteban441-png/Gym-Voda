@@ -41,7 +41,7 @@ async function test(){
           return key;
         },
         merge(){merge='merged';once('merge')},
-        migrate(){committed=true;writes++;once('commit')},
+        async migrate(p,b,d,commit){await commit();committed=true;writes++;once('commit')},
         upload(){uploads++;once('unknown');deployment='staged';once('upload')},
         verify(){if(fault==='swap')deployment='different';if(fault==='withdraw')deployment=null},
         promote(){promotions++;active='staged';once('promote')}
