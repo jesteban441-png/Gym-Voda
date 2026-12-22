@@ -61,4 +61,4 @@ async function live(keys,items){
   check(!pending.length,'NEW_SCHEMA_PROFILE_REQUIRED');
   return evidence;
 }
-module.exports={live,compare,query,adoption,production,expected};
+module.exports={read,testing,live,compare,query,adoption,production,expected};

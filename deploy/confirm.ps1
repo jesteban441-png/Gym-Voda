@@ -40,7 +40,7 @@ if($Mode -eq 'password'){
   $form.Text+=' | Respaldo'
   $form.ClientSize=[Drawing.Size]::new(570,170)
   $label.SetBounds(20,15,530,48)
-  $label.Text="Clave PostgreSQL de wfuxtbxrjkjtdumgylrt.$([Environment]::NewLine)Se usara en memoria para el respaldo y el alta del historial."
+  $label.Text="Clave PostgreSQL de wfuxtbxrjkjtdumgylrt.$([Environment]::NewLine)Se usara en memoria para el respaldo y las operaciones aprobadas."
   $box.SetBounds(20,68,530,30)
   $box.UseSystemPasswordChar=$true
   $ok.Text='Preparar respaldo'
@@ -66,8 +66,13 @@ if($Mode -eq 'password'){
   $box.ReadOnly=$true
   $box.ScrollBars='Vertical'
   $box.Font=[Drawing.Font]::new('Consolas',10)
+  if($data.scope -eq 'close-local-incident'){
+    $label.Text='Cerrar solo el incidente local verificado? Sin SQL ni publicacion.'
+    $ok.Text='Cerrar incidente'
+  }
+  if($data.scope -eq 'release'){$label.Text='Autorizar una vez las etapas pendientes del plan de produccion?'}
   $box.Text=$review.Replace(',',", $([Environment]::NewLine)")
-  $ok.Text='Autorizar una vez'
+  if($data.scope -ne 'close-local-incident'){$ok.Text='Autorizar una vez'}
   $focus=$cancel
   $form.AcceptButton=$cancel
   if($Demo){

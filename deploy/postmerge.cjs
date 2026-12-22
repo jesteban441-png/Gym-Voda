@@ -38,9 +38,10 @@ function topology(plan){
   }
   return {sha:merge,parents:[base,head],tree};
 }
-function validate(plan,{pr,workflow,run,jobs,control}){
+function validate(plan,{pr,workflow,run,jobs,control},open=false){
   const {number,branch,head,merge,base}=plan;
-  check(pr.number===number&&pr.state==='closed'&&pr.merged===true&&pr.draft===false&&
+  check(pr.number===number&&(open?pr.state==='open'&&!pr.merged&&!pr.auto_merge&&pr.mergeable_state==='clean'&&
+    run.pull_requests?.some(p=>p.number===number&&p.head.sha===head&&p.base.sha===base):pr.state==='closed'&&pr.merged===true)&&pr.draft===false&&
     pr.merge_commit_sha===merge&&pr.base.ref==='main'&&pr.base.sha===base&&
     pr.head.ref===branch&&pr.head.sha===head&&repository(pr.head.repo)&&repository(pr.base.repo),'PR_REQUIRED');
   // GitHub can empty pull_requests after merge. Join by pinned IDs, source,
@@ -50,7 +51,7 @@ function validate(plan,{pr,workflow,run,jobs,control}){
     repository(run.repository)&&repository(run.head_repository)&&run.event==='pull_request'&&
     run.head_branch===branch&&run.head_sha===head&&run.head_commit?.id===head&&successful(run)&&
     Date.parse(pr.created_at)<=Date.parse(run.created_at)&&Date.parse(run.created_at)<=Date.parse(run.updated_at)&&
-    Date.parse(run.updated_at)<=Date.parse(pr.merged_at),'PR_CHECK_REQUIRED');
+    (open||Date.parse(run.updated_at)<=Date.parse(pr.merged_at)),'PR_CHECK_REQUIRED');
   const job=jobs.jobs?.[0];
   check(jobs.total_count===1&&jobs.jobs.length===1&&job.id===plan.job&&job.name==='verify'&&
     job.run_id===run.id&&job.run_attempt===plan.attempt&&job.head_sha===head&&successful(job)&&

@@ -27,6 +27,7 @@ function isolated(run){
     const query=sql=>tool('psql',['-X','-qAt','-w','-v','ON_ERROR_STOP=1','-c',sql]);
     return {tool,query,target:'local:'+port+'/'+name};
   }
+  let deferred=false;
   try{
     fs.writeFileSync(pw,env.PGPASSWORD,{flag:'wx'});
     exec('initdb',['-D',data,'-U','postgres','--pwfile='+pw,'-A','scram-sha-256','--locale=C','-E','UTF8']);
@@ -42,8 +43,10 @@ function isolated(run){
     profile.seed(db);
     db.query('CREATE ROLE supabase_read_only_user NOLOGIN');
     db.query(require('./history.cjs').bootstrap);
-    run(db,create);
-  }finally{
+    const task=run(db,create);
+    if(task instanceof Promise){deferred=true;return task.finally(cleanup)}
+  }finally{if(!deferred)cleanup()}
+  function cleanup(){
     if(fs.existsSync(pw))fs.unlinkSync(pw);
     if(fs.existsSync(path.join(data,'postmaster.pid')))exec('pg_ctl',['-D',data,'-m','fast','-w','stop']);
     if(!fs.existsSync(path.join(data,'postmaster.pid')))fs.rmSync(tmp,{recursive:true,force:true});

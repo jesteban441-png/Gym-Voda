@@ -98,6 +98,10 @@ function apply(db,plan,authorize,proof){
   requireOK(db.target===plan.target&&proof.target===db.target&&proof.base===plan.base&&proof.hash===plan.backup&&
     digest(fs.readFileSync(proof.file))===plan.backup,'RESTORE_REQUIRED');
   const before=history(db),todo=pending(plan.items,before);
+  const statement=migrationBlock(plan,before,todo);
+  return executeBlock(db,plan,before,todo,statement);
+}
+function migrationBlock(plan,before,todo,pre='true'){
   const tag=()=>'$x'+randomUUID().replaceAll('-','')+'$';
   const literal=s=>{const t=tag();return t+s+t};
   const verify=s=>"EXECUTE "+literal('select ('+s+')::boolean')+" INTO passed; IF passed IS NOT TRUE THEN RAISE EXCEPTION 'CHECK_FAILED'; END IF;\n";
@@ -105,9 +109,12 @@ function apply(db,plan,authorize,proof){
   const statement='DO '+block+' DECLARE passed boolean; BEGIN\n'+
     "PERFORM set_config('lock_timeout','5s',true); LOCK TABLE vf_release.history IN EXCLUSIVE MODE;\n"+
     "IF ("+historySQL+")::jsonb <> "+literal(JSON.stringify(before))+"::jsonb THEN RAISE EXCEPTION 'HISTORY_CHANGED'; END IF;\n"+
-    todo.map(m=>'EXECUTE '+literal(m.sql)+';\n'+verify(m.check)+
+    verify(pre)+todo.map(m=>'EXECUTE '+literal(m.sql)+';\n'+verify(m.check)+
       'INSERT INTO vf_release.history(id,hash,commit_sha) VALUES('+literal(m.id)+','+literal(m.hash)+','+literal(plan.head)+');\n').join('')+
     verify(plan.previousCheck)+'END '+block;
+  return statement;
+}
+function executeBlock(db,plan,before,todo,statement){
   try{db.query(statement)}catch{
     let current;
     try{current=history(db)}catch{throw Error('COMMIT_UNKNOWN_STOP')}
@@ -122,4 +129,4 @@ function apply(db,plan,authorize,proof){
   catch{throw Error('POSTCOMMIT_VERIFICATION_FAILED_STOP')}
   return todo.length;
 }
-module.exports={stable,read,git,inventory,backup,migration,history,pending,apply,grant,fingerprint,digest,requireOK};
+module.exports={migrationBlock,stable,read,git,inventory,backup,migration,history,pending,apply,grant,fingerprint,digest,requireOK};
